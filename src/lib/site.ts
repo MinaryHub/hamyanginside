@@ -8,5 +8,5 @@
  * 다른 도메인으로 옮길 때는 PUBLIC_URL 로 덮어쓴다.
  */
 export const SITE_URL = (
-  process.env.PUBLIC_URL || "https://hamyanginside.kr"
+  process.env.PUBLIC_URL || "https://hamyanginside.minary.studio"
 ).replace(/\/+$/, "");

@@ -71,7 +71,7 @@ async function fetchGoogleNewsRss(query: string): Promise<NewsPayload> {
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ko&gl=KR&ceid=KR:ko`;
   const res = await timedFetch(
     url,
-    { headers: { "User-Agent": "hamyanginside/1.0 (+https://hamyanginside.kr)" } },
+    { headers: { "User-Agent": "hamyanginside/1.0 (+https://hamyanginside.minary.studio)" } },
     7_000,
   );
   if (!res.ok) {

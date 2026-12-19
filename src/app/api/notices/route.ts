@@ -50,7 +50,7 @@ async function fetchGoogleNoticesRss(): Promise<CityNoticeItem[]> {
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ko&gl=KR&ceid=KR:ko`;
   const res = await timedFetch(
     url,
-    { headers: { "User-Agent": "hamyanginside/1.0 (+https://hamyanginside.kr)" } },
+    { headers: { "User-Agent": "hamyanginside/1.0 (+https://hamyanginside.minary.studio)" } },
     8_000,
   );
   if (!res.ok) throw new Error(`Google RSS HTTP ${res.status}`);

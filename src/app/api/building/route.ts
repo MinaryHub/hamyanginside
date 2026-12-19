@@ -105,7 +105,7 @@ async function lookupNominatim(lat: number, lng: number) {
   const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=ko`;
   const res = await timedFetch(
     url,
-    { headers: { "User-Agent": "hamyanginside/1.0 (https://hamyanginside.kr)" } },
+    { headers: { "User-Agent": "hamyanginside/1.0 (https://hamyanginside.minary.studio)" } },
     6_000,
   );
   if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
