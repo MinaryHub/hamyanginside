@@ -13,6 +13,7 @@ import {
 } from "@/lib/astronomy";
 import { beaufortFromMps } from "@/lib/wind";
 import { dateForKstMinutes } from "@/lib/sunShadows";
+import { VALLEY_MIST_ANCHORS, type ResolvedSeason } from "@/lib/scenery";
 import type { LightingMood, ResolvedMood } from "@/lib/map3d";
 import type { WeatherNow } from "@/lib/types";
 
@@ -459,6 +460,7 @@ export default function HamyangWeatherOverlay({
   resolvedMood,
   lightingMood = "auto",
   sunTimeMin = null,
+  season = "summer",
   sheetOpen = false,
 }: {
   map: MlMap | null;
@@ -467,13 +469,14 @@ export default function HamyangWeatherOverlay({
   resolvedMood: ResolvedMood;
   lightingMood?: LightingMood;
   sunTimeMin?: number | null;
+  season?: ResolvedSeason;
   sheetOpen?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stateRef = useRef({ enabled, weather, resolvedMood, lightingMood, sunTimeMin, sheetOpen });
+  const stateRef = useRef({ enabled, weather, resolvedMood, lightingMood, sunTimeMin, season, sheetOpen });
   useEffect(() => {
-    stateRef.current = { enabled, weather, resolvedMood, lightingMood, sunTimeMin, sheetOpen };
-  }, [enabled, weather, resolvedMood, lightingMood, sunTimeMin, sheetOpen]);
+    stateRef.current = { enabled, weather, resolvedMood, lightingMood, sunTimeMin, season, sheetOpen };
+  }, [enabled, weather, resolvedMood, lightingMood, sunTimeMin, season, sheetOpen]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -491,6 +494,18 @@ export default function HamyangWeatherOverlay({
     const clouds = buildClouds();
     const drops = buildDrops();
     const windStreams = buildWindStreams();
+    const petalRand = seededRandom(77112233);
+    const petals = Array.from({ length: 24 }, (_, idx) => ({
+      x: petalRand(),
+      y: petalRand(),
+      size: 2.8 + petalRand() * 2.6,
+      speed: 0.032 + petalRand() * 0.03,
+      sway: 0.02 + petalRand() * 0.028,
+      phase: petalRand() * Math.PI * 2,
+      rot: petalRand() * Math.PI * 2,
+      rotSpeed: (petalRand() - 0.5) * 2.4,
+      hue: idx % 2,
+    }));
     let spriteBank: SpriteBank | null = null;
     let rafId: number | null = null;
     let lastTs = performance.now();
@@ -993,6 +1008,105 @@ export default function HamyangWeatherOverlay({
             ctx.lineTo(px + dx, py + dy);
             ctx.stroke();
           }
+        }
+      }
+
+      // 5-B) 지리산·화림동·위천 산안개·운해 리본 (원경~중경 줌 15.6 이하)
+      const curSeason = stateRef.current.season;
+      const mistZoomFade =
+        zoom <= 13.0 ? 1 : zoom >= 15.6 ? 0 : 1 - (zoom - 13.0) / 2.6;
+      if (mistZoomFade > 0.04 && mood !== "twin") {
+        const humidity =
+          typeof curWeather?.humidity === "number" && Number.isFinite(curWeather.humidity)
+            ? curWeather.humidity
+            : 58;
+        const humFactor = clamp(0.65 + (humidity - 45) / 110, 0.55, 1.3);
+        const lowSunBoost =
+          celestial.activeAltitudeDeg > -4 && celestial.activeAltitudeDeg < 18 ? 1.25 : 0.85;
+        const mistAlphaBase =
+          (mood === "night" ? 0.14 : mood === "sunset" ? 0.2 : 0.17) *
+          mistZoomFade *
+          humFactor *
+          lowSunBoost;
+        const mistColor =
+          mood === "sunset"
+            ? "255, 224, 198"
+            : mood === "night"
+              ? "186, 212, 232"
+              : curSeason === "autumn"
+                ? "250, 240, 224"
+                : curSeason === "winter"
+                  ? "236, 246, 252"
+                  : "238, 248, 244";
+        for (let i = 0; i < VALLEY_MIST_ANCHORS.length; i++) {
+          const anchor = VALLEY_MIST_ANCHORS[i];
+          const drift = Math.sin(elapsedTotal * 0.22 + i * 1.4);
+          const pt = map.project([
+            anchor.lng + drift * 0.0045,
+            anchor.lat + Math.cos(elapsedTotal * 0.18 + i) * 0.0022,
+          ]);
+          const rx = 128 * anchor.scale * zoomScale;
+          const ry = 46 * anchor.scale * zoomScale;
+          if (pt.x + rx < -40 || pt.x - rx > cssW + 40 || pt.y + ry < -40 || pt.y - ry > cssH + 40) {
+            continue;
+          }
+          const a = Math.min(0.28, mistAlphaBase * anchor.alpha);
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.scale(1, ry / Math.max(1, rx));
+          const mg = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+          mg.addColorStop(0, `rgba(${mistColor},${a.toFixed(3)})`);
+          mg.addColorStop(0.55, `rgba(${mistColor},${(a * 0.48).toFixed(3)})`);
+          mg.addColorStop(1, `rgba(${mistColor},0)`);
+          ctx.fillStyle = mg;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // 5-C) 사계절 부유 입자 (봄 벚꽃 잎 · 가을 단풍 잎)
+      if (
+        !reducedMotion &&
+        mood !== "night" &&
+        mood !== "twin" &&
+        zoom >= 13.6 &&
+        (curSeason === "spring" || curSeason === "autumn")
+      ) {
+        const pFade = clamp((zoom - 13.6) / 1.4, 0, 1);
+        const boxX = Math.max(0, bMinX);
+        const boxY = Math.max(0, bMinY);
+        const boxW = Math.max(40, Math.min(cssW, bMaxX) - boxX);
+        const boxH = Math.max(40, Math.min(cssH, bMaxY) - boxY);
+        for (let i = 0; i < petals.length; i++) {
+          const p = petals[i];
+          if (stepMotion) {
+            p.y += p.speed * dt;
+            p.x += (Math.sin(elapsedTotal * 1.1 + p.phase) * p.sway + 0.012) * dt;
+            p.rot += p.rotSpeed * dt;
+            if (p.y > 1.04) p.y -= 1.08;
+            if (p.x > 1.04) p.x -= 1.08;
+            else if (p.x < -0.04) p.x += 1.08;
+          }
+          const px = boxX + p.x * boxW;
+          const py = boxY + p.y * boxH;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = (curSeason === "spring" ? 0.72 : 0.7) * pFade;
+          ctx.fillStyle =
+            curSeason === "spring"
+              ? p.hue === 0
+                ? "rgba(255, 214, 226, 0.9)"
+                : "rgba(255, 232, 238, 0.85)"
+              : p.hue === 0
+                ? "rgba(220, 88, 48, 0.85)"
+                : "rgba(235, 168, 52, 0.82)";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.58, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
       }
 

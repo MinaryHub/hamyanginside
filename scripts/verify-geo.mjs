@@ -231,5 +231,18 @@ console.log("\n3D 트레일 경유지");
   }
 }
 
+console.log("\n명산·계곡 풍광 라벨");
+{
+  const src = readFileSync(join(root, "src/lib/scenery.ts"), "utf8");
+  const body = src.split("export const HAMYANG_SCENIC_PEAKS")[1].split("];")[0];
+  const peaks = [...body.matchAll(/name:\s*"([^"]+)",\s*eleM:\s*\d+,\s*lat:\s*(-?[\d.]+),\s*lng:\s*(-?[\d.]+)/g)].map(
+    (m) => ({ name: m[1], lat: Number(m[2]), lng: Number(m[3]) }),
+  );
+  check(`명산·계곡 ${peaks.length}개`, peaks.length >= 9, `${peaks.length}개`);
+  for (const pk of peaks) {
+    check(`${pk.name}`, inside(pk.lat, pk.lng, ring), `${pk.lat}, ${pk.lng}`);
+  }
+}
+
 console.log(failed === 0 ? "\n전부 통과" : `\n${failed}건 실패`);
 process.exit(failed === 0 ? 0 : 1);

@@ -24,6 +24,7 @@ export default function SunShadowBar({
   sunPlaying,
   onToggleSunPlaying,
   lightingMood,
+  avoidBottomCard = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -34,6 +35,7 @@ export default function SunShadowBar({
   sunPlaying: boolean;
   onToggleSunPlaying: () => void;
   lightingMood: LightingMood;
+  avoidBottomCard?: boolean;
 }) {
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
@@ -68,7 +70,11 @@ export default function SunShadowBar({
   return (
     <section
       aria-label="태양 및 그림자 시뮬레이터"
-      className="glass pop-in absolute bottom-[calc(var(--dock-h)+28px)] left-1/2 z-30 w-[min(440px,calc(100vw-20px))] -translate-x-1/2 rounded-[var(--radius-xl)] px-3.5 py-2.5 sm:bottom-[calc(var(--dock-h)+24px)]"
+      className={`glass pop-in absolute left-1/2 z-30 w-[min(440px,calc(100vw-20px))] -translate-x-1/2 rounded-[var(--radius-xl)] px-3.5 py-2.5 transition-all duration-200 ${
+        avoidBottomCard
+          ? "top-[calc(112px+env(safe-area-inset-top,0px))]"
+          : "bottom-[calc(var(--dock-h)+28px)] sm:bottom-[calc(var(--dock-h)+24px)]"
+      }`}
     >
       {/* 헤더 */}
       <div className="flex items-center justify-between gap-2">

@@ -2,16 +2,23 @@
 
 import Icon, { LAYER_ICON } from "@/components/Icon";
 import {
+  CAMERA_PRESETS,
   MOOD_SPECS,
   PUBLIC_LAYERS,
   resolveLightingMood,
   resolveQuality,
+  type CameraPreset,
   type LightingMood,
   type MapEngineMode,
   type PublicLayerId,
   type PublicLayerState,
   type QualityTier,
 } from "@/lib/map3d";
+import {
+  SEASON_META,
+  resolveHamyangSeason,
+  type HamyangSeason,
+} from "@/lib/scenery";
 
 import { FLOOR_HEIGHT_BUCKETS } from "@/lib/buildings3d";
 
@@ -39,13 +46,20 @@ const MOOD_OPTIONS: { id: LightingMood; label: string }[] = [
   { id: "twin", label: "트윈" },
 ];
 
+const SEASON_OPTIONS: { id: HamyangSeason; label: string }[] = [
+  { id: "auto", label: "자동" },
+  { id: "spring", label: "봄" },
+  { id: "summer", label: "여름" },
+  { id: "autumn", label: "가을" },
+  { id: "winter", label: "겨울" },
+];
+
 const EXTRA_LAYER_IDS: PublicLayerId[] = ["buildings", "terrain", "weatherFx", "dong3d", "factories"];
 
 /**
  * 지도 표시 설정 팝오버.
  *
- * 검색 메뉴와 중복되던 '명소 시점 바로가기'를 제거하고,
- * 3D/2D 전환 · 3D 표현 레이어 · 평균 층 높이 · 조명 · 화질 등 순수 지도 설정만 간결하게 모았다.
+ * 3D/2D 전환 · 3D 표현 레이어 · 계절 풍광 · 함양 풍광 시점 · 평균 층 높이 · 조명 · 화질 등 지도 설정을 모았다.
  */
 export default function LayerControl3D({
   open,
@@ -54,6 +68,9 @@ export default function LayerControl3D({
   onToggleLayer,
   mood,
   onChangeMood,
+  season = "auto",
+  onChangeSeason,
+  onSelectCameraPreset,
   quality,
   onChangeQuality,
   mapEngine,
@@ -72,6 +89,9 @@ export default function LayerControl3D({
   onToggleLayer?: (id: PublicLayerId) => void;
   mood: LightingMood;
   onChangeMood: (m: LightingMood) => void;
+  season?: HamyangSeason;
+  onChangeSeason?: (s: HamyangSeason) => void;
+  onSelectCameraPreset?: (preset: CameraPreset) => void;
   quality: QualityTier;
   onChangeQuality: (q: QualityTier) => void;
   mapEngine: MapEngineMode;
@@ -88,6 +108,7 @@ export default function LayerControl3D({
 
   const resolvedQuality = resolveQuality(quality);
   const resolvedMood = resolveLightingMood(mood);
+  const resolvedSeason = resolveHamyangSeason(season);
   const extraLayers = EXTRA_LAYER_IDS.map((id) => PUBLIC_LAYERS.find((l) => l.id === id)!).filter(
     Boolean,
   );
@@ -294,6 +315,66 @@ export default function LayerControl3D({
                     })}
                   </div>
                 )}
+              </div>
+            )}
+
+            {onChangeSeason && (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-[var(--text-faint)]">계절 풍광</span>
+                  <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                    {SEASON_META[resolvedSeason].emoji}{" "}
+                    {season === "auto"
+                      ? `자동(${SEASON_META[resolvedSeason].shortLabel})`
+                      : SEASON_META[resolvedSeason].label}
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1 rounded-[var(--radius)] bg-[var(--surface-2)] p-1">
+                  {SEASON_OPTIONS.map((opt) => {
+                    const active = season === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onChangeSeason(opt.id)}
+                        className={`press rounded-lg py-1.5 text-[11.5px] font-bold transition ${
+                          active
+                            ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
+                            : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-[10.5px] leading-snug text-[var(--text-faint)]">
+                  {SEASON_META[resolvedSeason].subtitle}
+                </p>
+              </div>
+            )}
+
+            {onSelectCameraPreset && (
+              <div>
+                <span className="mb-1.5 block text-[11px] font-bold text-[var(--text-faint)]">
+                  함양 풍광 시점
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {CAMERA_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onSelectCameraPreset(preset)}
+                      className="press flex items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]/70 px-2.5 py-1.5 text-left text-[11.5px] font-bold text-[var(--text)] hover:border-[var(--brand)]/45"
+                    >
+                      <span className="shrink-0 text-[12.5px]" aria-hidden>
+                        {preset.emoji}
+                      </span>
+                      <span className="truncate">{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

@@ -68,6 +68,7 @@ import {
 import {
   BUILDING_CAT_LABEL,
   buildArchitecturalColorExpr,
+  buildRoofCapColorExpr,
   buildRoofColorExpr,
   computeBuildingWindows,
   loadHamyangBuildings3D,
@@ -79,6 +80,15 @@ import {
   dateForKstMinutes,
   shadowStyleForScene,
 } from "@/lib/sunShadows";
+import {
+  applySeasonToMood,
+  buildScenicCanopyGeoJSON,
+  buildScenicPeaksGeoJSON,
+  canopyColorExpr,
+  resolveHamyangSeason,
+  type HamyangSeason,
+  type ResolvedSeason,
+} from "@/lib/scenery";
 import {
   buildTrafficSpeedGrid,
   computeCalibratedBusPos,
@@ -236,11 +246,12 @@ function basePaintFor(id: string, pal: BasePalette): Record<string, unknown> | n
   if (id === "background") return { "background-color": pal.background };
   if (id === "landuse_residential") return { "fill-color": pal.residential };
   if (LAND_MISC.includes(id)) return { "fill-color": pal.landMisc };
-  if (id === "landcover_wood") return { "fill-color": pal.wood, "fill-opacity": 0.9 };
-  if (id === "landcover_grass") return { "fill-color": pal.grass, "fill-opacity": 0.85 };
-  if (id === "park") return { "fill-color": pal.park, "fill-opacity": 0.9 };
+  if (id === "landcover_wood") return { "fill-color": pal.wood, "fill-opacity": 0.94 };
+  if (id === "landcover_grass") return { "fill-color": pal.grass, "fill-opacity": 0.88 };
+  if (id === "park") return { "fill-color": pal.park, "fill-opacity": 0.92 };
   if (id === "park_outline") return { "line-color": pal.park, "line-opacity": 0 };
-  if (id === "water") return { "fill-color": pal.water, "fill-outline-color": pal.water };
+  if (id === "water") return { "fill-color": pal.water, "fill-outline-color": pal.waterLine };
+  if (id === "waterway_river") return { "line-color": pal.waterLine, "line-opacity": 0.92 };
   if (id.startsWith("waterway_") && !id.endsWith("_label")) return { "line-color": pal.waterLine };
   if (id.endsWith("_casing")) {
     const core = id.replace(/_casing$/, "");
@@ -285,7 +296,7 @@ function applyBasePalette(map: MlMap, pal: BasePalette) {
 }
 
 /** OpenFreeMap Liberty 스타일을 localStorage(24h)로 즉시 복원해 리프레쉬 시 0ms 로 3D 지도를 띄운다 */
-async function loadBaseStyle(mood: ResolvedMood): Promise<StyleSpecification> {
+async function loadBaseStyle(mood: ResolvedMood, season: ResolvedSeason): Promise<StyleSpecification> {
   if (!cachedStylePromise) {
     const stored = readCachedStyle();
     if (stored) {
@@ -326,7 +337,7 @@ async function loadBaseStyle(mood: ResolvedMood): Promise<StyleSpecification> {
     properties: {},
     geometry: { type: "Polygon", coordinates: [ringToLngLat(HAMYANG_BOUNDARY)] },
   };
-  const palette = MOOD_SPECS[mood].base;
+  const palette = applySeasonToMood(MOOD_SPECS[mood], season).base;
 
   for (const layer of cloned.layers) {
     // 모든 글자는 한글(name:ko / name:nonlatin)을 먼저 쓴다
@@ -743,6 +754,7 @@ export interface Map3DProps {
   dong3dMetric: Dong3DMetric;
   quality: QualityTier;
   lightingMood: LightingMood;
+  season?: HamyangSeason;
   avgFloorHeightM?: number | null;
   sunShadows?: boolean;
   sunTimeMin?: number | null;
@@ -931,6 +943,7 @@ export default function Map3D(props: Map3DProps) {
     dong3dMetric,
     quality,
     lightingMood,
+    season = "auto",
     avgFloorHeightM = null,
     sunShadows = true,
     sunTimeMin = null,
@@ -949,8 +962,8 @@ export default function Map3D(props: Map3DProps) {
   const overtureBuildingsRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const lastShadowKeyRef = useRef<string>("");
   const [overtureVersion, setOvertureVersion] = useState(0);
-  /** 배경 지도를 마지막으로 어느 모드 색으로 칠했는지 — 같은 모드면 다시 칠하지 않는다 */
-  const appliedBaseMoodRef = useRef<ResolvedMood | null>(null);
+  /** 배경 지도를 마지막으로 어느 모드:계절 색으로 칠했는지 — 같으면 다시 칠하지 않는다 */
+  const appliedBaseKeyRef = useRef<string | null>(null);
   const [mapInstance, setMapInstance] = useState<MlMap | null>(null);
   const readyRef = useRef(false);
   const ownViewRef = useRef<{ lat: number; lng: number; level: number } | null>(null);
@@ -1060,7 +1073,9 @@ export default function Map3D(props: Map3DProps) {
           console.warn("[Map3D] Overture 3D 건물 데이터 로드 생략(기본 OSM 유지):", err);
           return null;
         });
-        const style = await loadBaseStyle(resolveLightingMood(latestRef.current.lightingMood));
+        const initMood = resolveLightingMood(latestRef.current.lightingMood);
+        const initSeason = resolveHamyangSeason(latestRef.current.season ?? "auto");
+        const style = await loadBaseStyle(initMood, initSeason);
         if (cancelled || !containerRef.current) return;
 
         const initSpec = resolveQuality(latestRef.current.quality);
@@ -1371,6 +1386,16 @@ export default function Map3D(props: Map3DProps) {
             data: emptyFC(),
             maxzoom: 16,
             tolerance: 0.45,
+          });
+          map.addSource("hamyang-scenic-canopy-src", {
+            type: "geojson",
+            data: buildScenicCanopyGeoJSON(null),
+            maxzoom: 16,
+            tolerance: 0.4,
+          });
+          map.addSource("hamyang-scenic-peaks-src", {
+            type: "geojson",
+            data: buildScenicPeaksGeoJSON(),
           });
           map.addSource("hamyang-mask-src", { type: "geojson", data: buildMaskGeoJSON() });
           map.addSource("hamyang-border-src", { type: "geojson", data: buildCityBorderGeoJSON() });
@@ -1742,6 +1767,70 @@ export default function Map3D(props: Map3DProps) {
             },
           });
 
+          // ── 함양 천년숲 상림·화림동·개평·남계서원 3D 수목 수관 & 백두대간 명산 라벨 ──
+          const initCanopyVis =
+            latestRef.current.activeLayers.buildings && initSpec.id !== "low" ? "visible" : "none";
+          map.addLayer(
+            {
+              id: "hamyang-scenic-canopy-shadow",
+              type: "fill",
+              source: "hamyang-scenic-canopy-src",
+              minzoom: 12.2,
+              layout: { visibility: initCanopyVis },
+              paint: {
+                "fill-color": "#0f241c",
+                "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12.2, 0, 14.0, 0.22],
+                "fill-translate": [3.0, 2.4],
+                "fill-translate-anchor": "map",
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer({
+            id: "hamyang-scenic-canopy-3d",
+            type: "fill-extrusion",
+            source: "hamyang-scenic-canopy-src",
+            minzoom: 12.2,
+            layout: { visibility: initCanopyVis },
+            paint: {
+              "fill-extrusion-color": canopyColorExpr(initMood, initSeason),
+              "fill-extrusion-base": ["coalesce", ["get", "b"], 2.4],
+              "fill-extrusion-height": ["coalesce", ["get", "h"], 11],
+              "fill-extrusion-opacity": 0.92,
+              "fill-extrusion-vertical-gradient": true,
+            },
+          });
+          map.addLayer({
+            id: "hamyang-scenic-peaks-label",
+            type: "symbol",
+            source: "hamyang-scenic-peaks-src",
+            minzoom: 9.8,
+            maxzoom: 14.3,
+            layout: {
+              "text-field": ["get", "label"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                9.8,
+                ["case", ["==", ["get", "kind"], "valley"], 10.5, 11],
+                12.5,
+                ["case", ["==", ["get", "kind"], "valley"], 12, 12.5],
+              ],
+              "text-line-height": 1.15,
+              "text-letter-spacing": 0.04,
+              "text-allow-overlap": false,
+              "text-padding": 6,
+            },
+            paint: {
+              "text-color": applySeasonToMood(MOOD_SPECS[initMood], initSeason).base.placeText,
+              "text-halo-color": applySeasonToMood(MOOD_SPECS[initMood], initSeason).base.labelHalo,
+              "text-halo-width": 1.8,
+              "text-halo-blur": 0.4,
+            },
+          });
+
           // Overture 건축물 데이터 주입 및 함양 경계 내부 openmaptiles 중복 건물 제거(Z-fighting 차단)
           let overtureFallbackActive = false;
           overturePromise.then((decoded) => {
@@ -1767,8 +1856,10 @@ export default function Map3D(props: Map3DProps) {
             }
             const bSrc = map.getSource("hamyang-overture-buildings-src") as GeoJSONSource | undefined;
             const rSrc = map.getSource("hamyang-overture-roofs-src") as GeoJSONSource | undefined;
+            const cSrc = map.getSource("hamyang-scenic-canopy-src") as GeoJSONSource | undefined;
             bSrc?.setData(decoded.buildings);
             rSrc?.setData(decoded.roofs);
+            cSrc?.setData(buildScenicCanopyGeoJSON(decoded.buildings));
             // 야경 — 멀리서도 보이는 건물 불빛 점
             setNightBuildingLights(map, decoded.buildings);
             overtureBuildingsRef.current = decoded.buildings;
@@ -3320,7 +3411,8 @@ export default function Map3D(props: Map3DProps) {
     const spec = resolveQuality(p.quality);
     const simDate = p.sunTimeMin != null ? dateForKstMinutes(p.sunTimeMin) : new Date();
     const resolvedMoodId = resolveLightingMood(p.lightingMood, simDate);
-    const moodSpec = MOOD_SPECS[resolvedMoodId];
+    const resolvedSeason = resolveHamyangSeason(p.season ?? "auto", simDate);
+    const moodSpec = applySeasonToMood(MOOD_SPECS[resolvedMoodId], resolvedSeason);
     const celestial = resolveCelestialScene(
       resolvedMoodId,
       p.lightingMood === "auto" || p.sunTimeMin != null,
@@ -3341,14 +3433,15 @@ export default function Map3D(props: Map3DProps) {
       position: celestial.lightPosition,
     });
 
-    // 2-1) 배경 지도를 모드 색으로 다시 칠한다 (모드가 바뀔 때만)
-    if (appliedBaseMoodRef.current !== moodSpec.id) {
+    // 2-1) 배경 지도를 모드:계절 색으로 다시 칠한다 (둘 중 하나가 바뀔 때만)
+    const baseKey = `${moodSpec.id}:${resolvedSeason}`;
+    if (appliedBaseKeyRef.current !== baseKey) {
       applyBasePalette(map, moodSpec.base);
-      appliedBaseMoodRef.current = moodSpec.id;
+      appliedBaseKeyRef.current = baseKey;
     }
 
     const terrainOn = p.activeLayers.terrain && spec.terrain;
-    const terrainLiftM = terrainOn ? 3.5 : 0;
+    const terrainLiftM = terrainOn ? 4.2 : 0;
 
     // 3) 3D 건물 가시성 · 줌 임계값 · 조명별 건축 팔레트
     // MapLibre 는 건물 중심점(centroid) 고도 하나를 기준으로 지붕 높이를 계산한다.
@@ -3479,7 +3572,7 @@ export default function Map3D(props: Map3DProps) {
         map.setPaintProperty(
           "hamyang-overture-roof-cap",
           "fill-extrusion-color",
-          nightWindows ? NIGHT_ROOF_COLOR : buildArchitecturalColorExpr(moodSpec.id),
+          buildRoofCapColorExpr(moodSpec.id),
         );
         map.setLayerZoomRange("hamyang-overture-roof-cap", spec.buildingMinZoom, 24);
         // 건물 높이 식을 그대로 따라 올라가야 줌인 중 솟아오를 때도 지붕을 덮는다
@@ -3726,11 +3819,56 @@ export default function Map3D(props: Map3DProps) {
       ]);
     }
 
+    // 3-2) 함양 천년숲 상림·화림동·개평·남계서원 3D 수목 수관 & 명산 라벨 계절/조명 동기화
+    const canopyVisible = p.activeLayers.buildings && spec.id !== "low";
+    if (map.getLayer("hamyang-scenic-canopy-shadow")) {
+      map.setLayoutProperty(
+        "hamyang-scenic-canopy-shadow",
+        "visibility",
+        canopyVisible && shadowsOn ? "visible" : "none",
+      );
+      map.setPaintProperty(
+        "hamyang-scenic-canopy-shadow",
+        "fill-translate",
+        celestial.shadowTranslate,
+      );
+    }
+    if (map.getLayer("hamyang-scenic-canopy-3d")) {
+      map.setLayoutProperty(
+        "hamyang-scenic-canopy-3d",
+        "visibility",
+        canopyVisible ? "visible" : "none",
+      );
+      map.setPaintProperty(
+        "hamyang-scenic-canopy-3d",
+        "fill-extrusion-color",
+        canopyColorExpr(moodSpec.id, resolvedSeason),
+      );
+      map.setPaintProperty(
+        "hamyang-scenic-canopy-3d",
+        "fill-extrusion-base",
+        terrainLiftM > 0
+          ? ["+", ["coalesce", ["get", "b"], 2.4], terrainLiftM * 0.45]
+          : ["coalesce", ["get", "b"], 2.4],
+      );
+      map.setPaintProperty(
+        "hamyang-scenic-canopy-3d",
+        "fill-extrusion-height",
+        terrainLiftM > 0
+          ? ["+", ["coalesce", ["get", "h"], 11], terrainLiftM * 0.45]
+          : ["coalesce", ["get", "h"], 11],
+      );
+    }
+    if (map.getLayer("hamyang-scenic-peaks-label")) {
+      map.setPaintProperty("hamyang-scenic-peaks-label", "text-color", moodSpec.base.placeText);
+      map.setPaintProperty("hamyang-scenic-peaks-label", "text-halo-color", moodSpec.base.labelHalo);
+    }
+
     // 4) 산악 3D 지형(Terrain) & 음영(Hillshade)
-    // 과도한 과장(1.45)은 경사면 건물을 파묻으므로 0.85 로 자연스러운 산악 입체감과 건물 정합을 균형 있게 유지
+    // 지리산·덕유산·백운산 능선을 입체적으로 조각하되 건물 여유고(+4.2m)와 균형을 맞추는 1.15 배율
     const currentTerrain = map.getTerrain();
     if (terrainOn && !currentTerrain) {
-      map.setTerrain({ source: "terrain-dem", exaggeration: 0.85 });
+      map.setTerrain({ source: "terrain-dem", exaggeration: 1.15 });
     } else if (!terrainOn && currentTerrain) {
       map.setTerrain(null);
     }
@@ -3741,7 +3879,7 @@ export default function Map3D(props: Map3DProps) {
         "visibility",
         p.activeLayers.terrain && spec.hillshade ? "visible" : "none",
       );
-      map.setPaintProperty("hamyang-hillshade", "hillshade-exaggeration", shadowsOn ? 0.68 : 0.45);
+      map.setPaintProperty("hamyang-hillshade", "hillshade-exaggeration", shadowsOn ? 0.78 : 0.56);
       map.setPaintProperty("hamyang-hillshade", "hillshade-illumination-direction", celestial.hillshadeDirection);
       map.setPaintProperty("hamyang-hillshade", "hillshade-highlight-color", moodSpec.hillshadeHighlight);
       map.setPaintProperty("hamyang-hillshade", "hillshade-shadow-color", moodSpec.hillshadeShadow);
@@ -3758,8 +3896,8 @@ export default function Map3D(props: Map3DProps) {
           "sky-color": rainy ? "#8fa1b3" : badAir ? "#c9b89c" : moodSpec.skyColor,
           "horizon-color": rainy ? "#cfd8e3" : badAir ? "#e8d6b9" : moodSpec.horizonColor,
           "fog-color": rainy ? "#d8e0e8" : badAir ? "#ede0cb" : moodSpec.fogColor,
-          "sky-horizon-blend": moodSpec.twin ? 0.5 : 0.62,
-          "horizon-fog-blend": 0.72,
+          "sky-horizon-blend": moodSpec.twin ? 0.5 : 0.68,
+          "horizon-fog-blend": 0.76,
           "fog-ground-blend": moodSpec.fogGroundBlend,
         });
       } else {
@@ -4784,6 +4922,7 @@ export default function Map3D(props: Map3DProps) {
     overtureVersion,
     quality,
     lightingMood,
+    season,
     sunShadows,
     sunTimeMin,
     avgFloorHeightM,
@@ -5169,6 +5308,10 @@ export default function Map3D(props: Map3DProps) {
         })()}
         lightingMood={lightingMood}
         sunTimeMin={sunTimeMin}
+        season={resolveHamyangSeason(
+          season ?? "auto",
+          sunTimeMin != null ? dateForKstMinutes(sunTimeMin) : new Date(),
+        )}
         sheetOpen={sheetOpen}
       />
       {hoverTip && (

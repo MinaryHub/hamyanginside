@@ -216,6 +216,38 @@ export function computeBuildingWindows(opts: {
   };
 }
 
+const HWARIM_PAVILION_CENTERS: readonly [number, number][] = [
+  [35.627962, 127.737277], // 거연정
+  [35.625643, 127.738585], // 군자정
+  [35.620529, 127.751836], // 동호정
+  [35.628697, 127.784104], // 농월정
+  [35.629244, 127.812889], // 안의 광풍루
+];
+
+function isHeritageBuilding(lat: number, lng: number, heightM: number): boolean {
+  // 개평한옥마을 (일두 정여창 고택 일대)
+  if (heightM <= 10.5 && lat >= 35.5605 && lat <= 35.5685 && lng >= 127.761 && lng <= 127.77) {
+    return true;
+  }
+  // 남계서원 (유네스코 세계유산)
+  if (heightM <= 10.5 && lat >= 35.5468 && lat <= 35.5515 && lng >= 127.781 && lng <= 127.7865) {
+    return true;
+  }
+  // 상림공원 내/연접 전통 정자(사운정 등) 구역
+  if (heightM <= 8.5 && lat >= 35.5245 && lat <= 35.5325 && lng >= 127.7155 && lng <= 127.72) {
+    return true;
+  }
+  // 화림동 계곡 정자 인근 전통 건축물
+  if (heightM <= 8.5) {
+    for (const [plat, plng] of HWARIM_PAVILION_CENTERS) {
+      if (Math.abs(lat - plat) <= 0.0014 && Math.abs(lng - plng) <= 0.0014) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuildings3D {
   const [ox, oy] = payload.origin;
   const invScale = 1 / payload.scale;
@@ -243,6 +275,17 @@ export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuil
     }
     ring.push(ring[0]);
 
+    let sumLng = 0;
+    let sumLat = 0;
+    const vCount = ring.length - 1;
+    for (let i = 0; i < vCount; i++) {
+      sumLng += ring[i][0];
+      sumLat += ring[i][1];
+    }
+    const cLng = sumLng / vCount;
+    const cLat = sumLat / vCount;
+    const hr = isHeritageBuilding(cLat, cLng, h) ? 1 : 0;
+
     const perim = Math.round(computePolygonPerimeterM(ring));
     const wm = computeBuildingWindows({
       heightM: h,
@@ -267,6 +310,7 @@ export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuil
         wf: wm.windowsPerFloor,
         wc: wm.totalWindows,
         fhb: floorHeightBucketTag(wm.bucket),
+        hr,
       },
       geometry: {
         type: "Polygon",
@@ -376,36 +420,35 @@ export function buildArchitecturalColorExpr(mood: ResolvedMood): ExpressionSpeci
       "match",
       ["get", "c"],
       "a",
-      ["interpolate", ["linear"], ["get", "h"], 15, "#ece4e2", 40, "#dbe0ed", 75, "#b3c9ea"],
+      ["interpolate", ["linear"], ["get", "h"], 15, "#f0e3d6", 40, "#e2d4cc", 75, "#c2bcd4"],
       "r",
-      ["interpolate", ["linear"], ["get", "h"], 4, "#f0e3dc", 18, "#e3d6d4"],
+      ["interpolate", ["linear"], ["get", "h"], 4, "#f2e5d4", 18, "#e5d5c6"],
       "c",
-      ["interpolate", ["linear"], ["get", "h"], 8, "#cfe2f2", 35, "#a4c8e8", 70, "#7ab0e0"],
+      ["interpolate", ["linear"], ["get", "h"], 8, "#d4dce6", 35, "#adc2d8", 70, "#8aa7cb"],
       "s",
-      ["interpolate", ["linear"], ["get", "h"], 6, "#ddece8", 24, "#c5ded9"],
+      ["interpolate", ["linear"], ["get", "h"], 6, "#e6e2d5", 24, "#cfd6cc"],
       "i",
-      ["interpolate", ["linear"], ["get", "h"], 5, "#d2dae3", 20, "#bcc9d9"],
-      ["interpolate", ["linear"], ["get", "h"], 4, "#ede5e0", 22, "#d8dfeb", 60, "#a8c1e3"],
+      ["interpolate", ["linear"], ["get", "h"], 5, "#d8d6d0", 20, "#c5c5c2"],
+      ["interpolate", ["linear"], ["get", "h"], 4, "#efe2d4", 22, "#dbd4ce", 60, "#b4bad0"],
     ];
   }
 
-  // 낮(day): 화이트 건축 모형. 흰색 한 계열에 높이만큼 아이스블루가 스민다.
-  // 용도별 색 차이는 가까이 봐야 느껴질 만큼만 남긴다 — 색이 많으면 도시가 지저분해 보인다.
+  // 낮(day): 따뜻한 한지 아이보리·사암 톤 — 지리산·상림 녹음과 자연스럽게 어우러지는 함양 건축 모형
   return [
     "match",
     ["get", "c"],
     "a",
-    ["interpolate", ["linear"], ["get", "h"], 15, "#f7f9fc", 40, "#eaf1f8", 80, "#d3e3f3"],
+    ["interpolate", ["linear"], ["get", "h"], 15, "#f6f2ea", 40, "#ebe6dc", 80, "#d7dce2"],
     "r",
-    ["interpolate", ["linear"], ["get", "h"], 4, "#fafbfd", 20, "#eff3f8"],
-    // 상업·오피스: 유리 느낌으로 조금 더 푸르게
+    ["interpolate", ["linear"], ["get", "h"], 4, "#f7f3ea", 20, "#ede7dc"],
+    // 상업·오피스: 차분한 슬레이트 블루 유리 톤
     "c",
-    ["interpolate", ["linear"], ["get", "h"], 8, "#f1f6fb", 30, "#dcebf7", 70, "#bcd8f0"],
+    ["interpolate", ["linear"], ["get", "h"], 8, "#eaeef0", 30, "#d4e2ea", 70, "#b8d0e0"],
     "s",
-    ["interpolate", ["linear"], ["get", "h"], 6, "#f3f8f7", 24, "#e4efee"],
+    ["interpolate", ["linear"], ["get", "h"], 6, "#f2efe6", 24, "#e1e7e1"],
     "i",
-    ["interpolate", ["linear"], ["get", "h"], 5, "#eef1f5", 20, "#e1e6ec"],
-    ["interpolate", ["linear"], ["get", "h"], 4, "#f8fafc", 25, "#ecf1f7", 60, "#d6e4f2"],
+    ["interpolate", ["linear"], ["get", "h"], 5, "#eceae5", 20, "#dfdfd9"],
+    ["interpolate", ["linear"], ["get", "h"], 4, "#f5f1e8", 25, "#e9e5dc", 60, "#d4dce0"],
   ];
 }
 
@@ -425,9 +468,83 @@ export function buildRoofColorExpr(mood: ResolvedMood): ExpressionSpecification 
       "c",
       "#94bee6",
       "a",
-      "#cfd9eb",
-      "#dce0e8",
+      "#dfd5cc",
+      "#e2dad0",
     ];
   }
-  return ["match", ["get", "c"], "c", "#d4e6f6", "a", "#ffffff", "s", "#eef6f4", "#f7f9fc"];
+  return ["match", ["get", "c"], "c", "#d4e2ed", "a", "#f5f2eb", "s", "#e8ece6", "#f2eee6"];
+}
+
+/** 옥상 덮개(roof-cap) 색상 — 한옥·서원은 먹빛 기와지붕, 저층 주택은 은은한 한지·기와·테라코타 변주 */
+export function buildRoofCapColorExpr(mood: ResolvedMood): ExpressionSpecification {
+  if (mood === "twin") return buildArchitecturalColorExpr("twin");
+  if (mood === "night") return "#252f44" as unknown as ExpressionSpecification;
+
+  if (mood === "sunset") {
+    return [
+      "case",
+      ["==", ["coalesce", ["get", "hr"], 0], 1],
+      "#494352",
+      [
+        "any",
+        ["==", ["get", "c"], "r"],
+        ["<=", ["coalesce", ["get", "h"], 0], 9],
+      ],
+      [
+        "match",
+        ["%", ["to-number", ["id"], 0], 3],
+        0,
+        "#636270",
+        1,
+        "#946b57",
+        "#7d6d66",
+      ],
+      [
+        "match",
+        ["get", "c"],
+        "a",
+        "#dfd6cb",
+        "c",
+        "#c8ccd4",
+        "s",
+        "#d8d4ca",
+        "i",
+        "#d0ccc4",
+        "#dfd5ca",
+      ],
+    ];
+  }
+
+  return [
+    "case",
+    ["==", ["coalesce", ["get", "hr"], 0], 1],
+    "#3c434d",
+    [
+      "any",
+      ["==", ["get", "c"], "r"],
+      ["<=", ["coalesce", ["get", "h"], 0], 9],
+    ],
+    [
+      "match",
+      ["%", ["to-number", ["id"], 0], 3],
+      0,
+      "#5d6670",
+      1,
+      "#866250",
+      "#736c64",
+    ],
+    [
+      "match",
+      ["get", "c"],
+      "a",
+      "#ece8df",
+      "c",
+      "#d3dde7",
+      "s",
+      "#dfe8e1",
+      "i",
+      "#dde1e5",
+      "#eae5db",
+    ],
+  ];
 }

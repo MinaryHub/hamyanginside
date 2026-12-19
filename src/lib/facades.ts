@@ -231,16 +231,55 @@ function industrial(ctx: Ctx, rand: Rand, width: number, height: number, _cellW:
   }
 }
 
+/** 한옥·서원·정자 — 따뜻한 한지 회벽, 짙은 목재 기둥·보, 격자 창살, 기단부 */
+function hanok(ctx: Ctx, rand: Rand, width: number, height: number, cellW: number, cellH: number) {
+  ctx.fillStyle = "#f4ede0";
+  ctx.fillRect(0, 0, width, height);
+  grain(ctx, rand, width, height, "rgba(107,76,53,0.04)", "rgba(255,255,255,0.08)", 110);
+  const beamH = Math.max(2, Math.round(cellH * 0.16));
+  const plinthH = Math.max(2, Math.round(cellH * 0.18));
+  for (let r = 0; r < GRID; r++) {
+    const y = Math.round(r * cellH);
+    // 상단 목재 도리·보
+    ctx.fillStyle = "#6b4c35";
+    ctx.fillRect(0, y, width, beamH);
+    // 하단 댓돌/기단선
+    ctx.fillStyle = "#a8a299";
+    ctx.fillRect(0, Math.round((r + 1) * cellH) - plinthH, width, plinthH);
+    // 목재 기둥과 전통 격자 창호
+    for (let col = 0; col < GRID; col++) {
+      const x = col * cellW;
+      ctx.fillStyle = "#5c3f2b";
+      ctx.fillRect(x, y, 2, Math.ceil(cellH));
+      if (col % 2 === 1 && rand() > 0.18) {
+        const wy = y + beamH + Math.max(1, Math.round(cellH * 0.1));
+        const wh = Math.max(3, Math.round(cellH * 0.44));
+        const wx = x + 3;
+        const ww = Math.max(4, cellW - 4);
+        ctx.fillStyle = "#6b4c35";
+        ctx.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
+        ctx.fillStyle = rand() < 0.35 ? "#ede2cc" : "#dfd3bb";
+        ctx.fillRect(wx, wy, ww, wh);
+        // 격자 창살
+        ctx.fillStyle = "#7a573e";
+        ctx.fillRect(wx + Math.floor(ww / 2), wy, 1, wh);
+        ctx.fillRect(wx, wy + Math.floor(wh / 2), ww, 1);
+      }
+    }
+  }
+}
+
 const FACADE_STYLES: FacadeStyle[] = [
-  { id: "fac-apt-a", seed: 7, draw: apartment("#f5f2eb", "#ddd7cc", "#c9d8e4", "#8fa6ba") },
-  { id: "fac-apt-b", seed: 19, draw: apartment("#ede5d7", "#d6ccbb", "#c3d3e0", "#879eb3", "#b9a487") },
-  { id: "fac-res-brick", seed: 31, draw: house("#a8644d", "rgba(214,196,180,0.35)", "#efe9e0", "#b9c9d6", "#6f8597") },
-  { id: "fac-res-beige", seed: 43, draw: house("#dccfb9", null, "#8a7d6c", "#c2d1dd", "#7b90a3") },
+  { id: "fac-apt-a", seed: 7, draw: apartment("#f6f2e8", "#ded6c8", "#c2d4e2", "#88a0b6") },
+  { id: "fac-apt-b", seed: 19, draw: apartment("#ede3d2", "#d6c9b4", "#bccfd9", "#8199ad", "#b49a79") },
+  { id: "fac-res-brick", seed: 31, draw: house("#a5624a", "rgba(218,200,182,0.35)", "#f0e8dc", "#b5c7d4", "#6b8294") },
+  { id: "fac-res-beige", seed: 43, draw: house("#dfd2bc", null, "#867764", "#becfd9", "#788ea0") },
   { id: "fac-com-glass", seed: 59, draw: curtainWall },
-  { id: "fac-com-shop", seed: 67, draw: ribbon("#e2e4e7", "#a8bfd3", "#6f8ca8", "rgba(214,221,228,0.9)", 0.62) },
-  { id: "fac-public", seed: 79, draw: ribbon("#efe7d6", "#c3d4e1", "#8099ae", "rgba(255,255,255,0.85)", 0.5) },
+  { id: "fac-com-shop", seed: 67, draw: ribbon("#e5e1d8", "#a4bdd1", "#6c89a3", "rgba(220,218,210,0.9)", 0.62) },
+  { id: "fac-public", seed: 79, draw: ribbon("#f0e7d4", "#bfd2de", "#7b96aa", "rgba(255,252,246,0.88)", 0.5) },
   { id: "fac-ind", seed: 97, draw: industrial },
-  { id: "fac-mix", seed: 109, draw: house("#e6e3dd", null, "#b4aea4", "#c4d3df", "#8297aa") },
+  { id: "fac-mix", seed: 109, draw: house("#e9e3d7", null, "#afa698", "#c0d0dc", "#7d93a6") },
+  { id: "fac-hanok", seed: 127, draw: hanok },
 ];
 
 export function registerFacadePatterns(map: MlMap): void {
@@ -271,9 +310,10 @@ export function registerFacadePatterns(map: MlMap): void {
 const ALT: ExpressionSpecification = ["%", ["to-number", ["id"], 0], 2];
 
 function basePatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
+  let inner: ExpressionSpecification;
   switch (tag) {
     case "fh26":
-      return [
+      inner = [
         "match", ["get", "c"],
         "a", ["match", ALT, 0, "fac-apt-a-fh26", "fac-apt-b-fh26"],
         "r", ["match", ALT, 0, "fac-res-brick-fh26", "fac-res-beige-fh26"],
@@ -282,8 +322,9 @@ function basePatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
         "i", "fac-ind-fh26",
         ["match", ALT, 0, "fac-mix-fh26", "fac-res-beige-fh26"],
       ];
+      break;
     case "fh30":
-      return [
+      inner = [
         "match", ["get", "c"],
         "a", ["match", ALT, 0, "fac-apt-a-fh30", "fac-apt-b-fh30"],
         "r", ["match", ALT, 0, "fac-res-brick-fh30", "fac-res-beige-fh30"],
@@ -292,8 +333,9 @@ function basePatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
         "i", "fac-ind-fh30",
         ["match", ALT, 0, "fac-mix-fh30", "fac-res-beige-fh30"],
       ];
+      break;
     case "fh34":
-      return [
+      inner = [
         "match", ["get", "c"],
         "a", ["match", ALT, 0, "fac-apt-a-fh34", "fac-apt-b-fh34"],
         "r", ["match", ALT, 0, "fac-res-brick-fh34", "fac-res-beige-fh34"],
@@ -302,8 +344,9 @@ function basePatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
         "i", "fac-ind-fh34",
         ["match", ALT, 0, "fac-mix-fh34", "fac-res-beige-fh34"],
       ];
+      break;
     case "fh38":
-      return [
+      inner = [
         "match", ["get", "c"],
         "a", ["match", ALT, 0, "fac-apt-a-fh38", "fac-apt-b-fh38"],
         "r", ["match", ALT, 0, "fac-res-brick-fh38", "fac-res-beige-fh38"],
@@ -312,8 +355,9 @@ function basePatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
         "i", "fac-ind-fh38",
         ["match", ALT, 0, "fac-mix-fh38", "fac-res-beige-fh38"],
       ];
+      break;
     case "fh44":
-      return [
+      inner = [
         "match", ["get", "c"],
         "a", ["match", ALT, 0, "fac-apt-a-fh44", "fac-apt-b-fh44"],
         "r", ["match", ALT, 0, "fac-res-brick-fh44", "fac-res-beige-fh44"],
@@ -322,7 +366,9 @@ function basePatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
         "i", "fac-ind-fh44",
         ["match", ALT, 0, "fac-mix-fh44", "fac-res-beige-fh44"],
       ];
+      break;
   }
+  return ["case", ["==", ["coalesce", ["get", "hr"], 0], 1], `fac-hanok-${tag}`, inner];
 }
 
 /** 건물 용도(c)·평균 층고 버킷(fhb)별 외벽 무늬 표현식 */

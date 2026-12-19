@@ -121,6 +121,7 @@ import TourismPanel from "@/components/panels/TourismPanel";
 import { AGRI_KIND_LABEL, type AgriFacility } from "@/lib/agriculture";
 import { HAMYANG_TERMINAL } from "@/lib/mountainSafety";
 import { CHILSEON_RESERVATION_GUIDE, type TourismTrail } from "@/lib/tourism";
+import type { HamyangSeason } from "@/lib/scenery";
 import BuildBadge from "@/components/BuildBadge";
 import {
   ALL_MAP_FILTER_IDS,
@@ -358,6 +359,7 @@ function DashboardInner({
   const [dong3dMetric, setDong3dMetric] = useState<Dong3DMetric>("population");
   const [quality3d, setQuality3d] = useState<QualityTier>("auto");
   const [lightingMood, setLightingMood] = useState<LightingMood>("auto");
+  const [seasonMode, setSeasonMode] = useState<HamyangSeason>("auto");
   const [avgFloorHeightM, setAvgFloorHeightM] = useState<number | null>(null);
   const [sunShadows, setSunShadows] = useState(true);
   const [sunTimeMin, setSunTimeMin] = useState<number | null>(null);
@@ -2213,6 +2215,7 @@ function DashboardInner({
             dong3dMetric={dong3dMetric}
             quality={quality3d}
             lightingMood={lightingMood}
+            season={seasonMode}
             avgFloorHeightM={avgFloorHeightM}
             sunShadows={sunShadows}
             sunTimeMin={sunTimeMin}
@@ -2520,6 +2523,12 @@ function DashboardInner({
         onToggleLayer={toggleLayer3d}
         mood={lightingMood}
         onChangeMood={setLightingMood}
+        season={seasonMode}
+        onChangeSeason={setSeasonMode}
+        onSelectCameraPreset={(preset) => {
+          setCameraPreset((p) => ({ preset, seq: (p?.seq ?? 0) + 1 }));
+          setLayerPanelOpen(false);
+        }}
         quality={quality3d}
         onChangeQuality={setQuality3d}
         avgFloorHeightM={avgFloorHeightM}
@@ -2565,6 +2574,7 @@ function DashboardInner({
             });
           }}
           lightingMood={lightingMood}
+          avoidBottomCard={Boolean(marker || selectedPlace || (activeDong && !sheetOpen))}
         />
       )}
 
