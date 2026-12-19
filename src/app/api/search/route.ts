@@ -43,7 +43,7 @@ const FULL_RECT = `${HAMYANG_BBOX.minLng},${HAMYANG_BBOX.minLat},${HAMYANG_BBOX.
 function searchOfflinePlaces(q: string, lat: number, lng: number): Place[] {
   const ql = q.toLowerCase();
   const ov = queryOverturePlaces(OVERTURE_SEARCH_CODES, FULL_RECT, { lat, lng });
-  const fac = facilityPlaces(["PARK", "PKG", "WC", "MFG"], { lat, lng }, FULL_RECT);
+  const fac = facilityPlaces(["PARK", "PKG", "WC", "MFG", "AGRI"], { lat, lng }, FULL_RECT);
   const seen = new Set<string>();
   const matches: Place[] = [];
   for (const p of [...ov, ...fac]) {

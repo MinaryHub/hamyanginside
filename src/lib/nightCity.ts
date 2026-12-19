@@ -1,5 +1,11 @@
 import type { ExpressionSpecification, Map as MlMap } from "maplibre-gl";
 import { HAMYANG_BOUNDARY } from "@/lib/hamyang-boundary";
+import {
+  FLOOR_HEIGHT_BUCKETS,
+  floorHeightBucketTag,
+  quantizeFloorHeightBucket,
+  type FloorHeightBucketTag,
+} from "./buildings3d";
 
 /**
  * 야경 — 불 켜진 도시.
@@ -104,24 +110,28 @@ function layout(style: WindowStyle): Cell[][] {
   return rows;
 }
 
-function drawWindows(style: WindowStyle, cells: Cell[][], size: number): ImageData | null {
+function tileHeightForBucket(bucket: number): number {
+  return Math.max(48, Math.round(GRID * bucket * 4));
+}
+
+function drawWindows(style: WindowStyle, cells: Cell[][], width: number, height: number): ImageData | null {
   const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
+  c.width = width;
+  c.height = height;
   const ctx = c.getContext("2d");
   if (!ctx) return null;
   ctx.fillStyle = style.wall;
-  ctx.fillRect(0, 0, size, size);
-  const cell = size / GRID;
-  // 한 칸 안의 창: 가로 60%, 세로 45% (층고 3m 에 창 높이 약 1.4m)
-  const ww = Math.max(1, Math.round(cell * 0.6));
-  const wh = Math.max(1, Math.round(cell * 0.45));
-  const detail = cell >= 8;
+  ctx.fillRect(0, 0, width, height);
+  const cellW = width / GRID;
+  const cellH = height / GRID;
+  const ww = Math.max(1, Math.round(cellW * 0.6));
+  const wh = Math.max(1, Math.round(cellH * 0.48));
+  const detail = cellW >= 8 && cellH >= 8;
   for (let r = 0; r < GRID; r++) {
     for (let col = 0; col < GRID; col++) {
       const { on, color, level, curtain } = cells[r][col];
-      const x = Math.round(col * cell + (cell - ww) / 2);
-      const y = Math.round(r * cell + (cell - wh) * 0.4);
+      const x = Math.round(col * cellW + (cellW - ww) / 2);
+      const y = Math.round(r * cellH + (cellH - wh) * 0.4);
       if (!on) {
         ctx.fillStyle = style.dark;
         ctx.fillRect(x, y, ww, wh);
@@ -131,10 +141,9 @@ function drawWindows(style: WindowStyle, cells: Cell[][], size: number): ImageDa
       ctx.fillStyle = color;
       ctx.fillRect(x, y, ww, wh);
       if (detail) {
-        // 큰 무늬에서만: 창틀 가운데 살, 반쯤 친 커튼
         ctx.globalAlpha = 0.35;
         ctx.fillStyle = style.wall;
-        ctx.fillRect(x + Math.floor(ww / 2), y, Math.max(1, Math.round(cell / 16)), wh);
+        ctx.fillRect(x + Math.floor(ww / 2), y, Math.max(1, Math.round(cellW / 16)), wh);
         if (curtain) {
           ctx.globalAlpha = 0.45;
           ctx.fillRect(x, y, ww, Math.round(wh * 0.45));
@@ -143,15 +152,24 @@ function drawWindows(style: WindowStyle, cells: Cell[][], size: number): ImageDa
       ctx.globalAlpha = 1;
     }
   }
-  return ctx.getImageData(0, 0, size, size);
+  return ctx.getImageData(0, 0, width, height);
 }
 
 export function registerWindowPatterns(map: MlMap): void {
-  for (const st of WINDOW_STYLES) {
-    if (map.hasImage(st.id)) continue;
-    const img = drawWindows(st, layout(st), SIZE);
-    if (!img) continue;
-    map.addImage(st.id, { width: SIZE, height: SIZE, data: new Uint8Array(img.data.buffer) }, { pixelRatio: 2 });
+  for (const bucket of FLOOR_HEIGHT_BUCKETS) {
+    const tag = floorHeightBucketTag(bucket);
+    const height = tileHeightForBucket(bucket);
+    for (const st of WINDOW_STYLES) {
+      const spriteId = `${st.id}-${tag}`;
+      if (map.hasImage(spriteId)) continue;
+      const img = drawWindows(st, layout(st), SIZE, height);
+      if (!img) continue;
+      map.addImage(
+        spriteId,
+        { width: SIZE, height, data: new Uint8Array(img.data.buffer) },
+        { pixelRatio: 2 },
+      );
+    }
   }
 }
 
@@ -162,18 +180,76 @@ const ALT: ExpressionSpecification = [
   2,
 ];
 
-/** 건물 용도(c)별 창 무늬 */
-export const NIGHT_WINDOW_PATTERN: ExpressionSpecification = [
-  "match",
-  ["get", "c"],
-  ["a", "r"],
-  ["match", ALT, 0, "win-res-a", "win-res-b"],
-  "c",
-  ["match", ALT, 0, "win-com-a", "win-com-b"],
-  ["s", "i"],
-  "win-sparse",
-  ["match", ALT, 0, "win-mix", "win-res-b"],
-];
+function baseWindowPatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
+  switch (tag) {
+    case "fh26":
+      return [
+        "match", ["get", "c"],
+        ["a", "r"], ["match", ALT, 0, "win-res-a-fh26", "win-res-b-fh26"],
+        "c", ["match", ALT, 0, "win-com-a-fh26", "win-com-b-fh26"],
+        ["s", "i"], "win-sparse-fh26",
+        ["match", ALT, 0, "win-mix-fh26", "win-res-b-fh26"],
+      ];
+    case "fh30":
+      return [
+        "match", ["get", "c"],
+        ["a", "r"], ["match", ALT, 0, "win-res-a-fh30", "win-res-b-fh30"],
+        "c", ["match", ALT, 0, "win-com-a-fh30", "win-com-b-fh30"],
+        ["s", "i"], "win-sparse-fh30",
+        ["match", ALT, 0, "win-mix-fh30", "win-res-b-fh30"],
+      ];
+    case "fh34":
+      return [
+        "match", ["get", "c"],
+        ["a", "r"], ["match", ALT, 0, "win-res-a-fh34", "win-res-b-fh34"],
+        "c", ["match", ALT, 0, "win-com-a-fh34", "win-com-b-fh34"],
+        ["s", "i"], "win-sparse-fh34",
+        ["match", ALT, 0, "win-mix-fh34", "win-res-b-fh34"],
+      ];
+    case "fh38":
+      return [
+        "match", ["get", "c"],
+        ["a", "r"], ["match", ALT, 0, "win-res-a-fh38", "win-res-b-fh38"],
+        "c", ["match", ALT, 0, "win-com-a-fh38", "win-com-b-fh38"],
+        ["s", "i"], "win-sparse-fh38",
+        ["match", ALT, 0, "win-mix-fh38", "win-res-b-fh38"],
+      ];
+    case "fh44":
+      return [
+        "match", ["get", "c"],
+        ["a", "r"], ["match", ALT, 0, "win-res-a-fh44", "win-res-b-fh44"],
+        "c", ["match", ALT, 0, "win-com-a-fh44", "win-com-b-fh44"],
+        ["s", "i"], "win-sparse-fh44",
+        ["match", ALT, 0, "win-mix-fh44", "win-res-b-fh44"],
+      ];
+  }
+}
+
+/** 건물 용도(c)·평균 층고 버킷(fhb)별 야경 창 무늬 표현식 */
+export function buildNightWindowPatternExpr(
+  avgFloorHeightOverrideM?: number | null,
+): ExpressionSpecification {
+  if (avgFloorHeightOverrideM != null && avgFloorHeightOverrideM > 0) {
+    return baseWindowPatternForTag(
+      floorHeightBucketTag(quantizeFloorHeightBucket(avgFloorHeightOverrideM)),
+    );
+  }
+  return [
+    "match",
+    ["coalesce", ["get", "fhb"], "fh30"],
+    "fh26",
+    baseWindowPatternForTag("fh26"),
+    "fh30",
+    baseWindowPatternForTag("fh30"),
+    "fh34",
+    baseWindowPatternForTag("fh34"),
+    "fh38",
+    baseWindowPatternForTag("fh38"),
+    baseWindowPatternForTag("fh44"),
+  ];
+}
+
+export const NIGHT_WINDOW_PATTERN: ExpressionSpecification = buildNightWindowPatternExpr(null);
 
 /** 야경 옥상 색 — 옥상에는 창이 없다. 어두운 슬래브에 용도별로 아주 약한 차이만 */
 export const NIGHT_ROOF_COLOR: ExpressionSpecification = [
@@ -234,8 +310,8 @@ export function buildingLightPoints(fc: GeoJSON.FeatureCollection): GeoJSON.Feat
     cx /= n;
     cy /= n;
     const area = (Math.abs(a2) / 2) * M_PER_LNG * M_PER_LAT;
-    const props = (f.properties ?? {}) as { h?: number; c?: string };
-    const floors = Math.max(1, (props.h ?? 6) / 3);
+    const props = (f.properties ?? {}) as { h?: number; c?: string; wr?: number; fh?: number };
+    const floors = props.wr ?? Math.max(1, Math.round((props.h ?? 6) / (props.fh ?? 3)));
     const w = Math.min(1, Math.max(0.06, (area * floors) / 6000));
     out.push({
       type: "Feature",

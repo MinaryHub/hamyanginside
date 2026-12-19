@@ -13,6 +13,8 @@ import {
   type QualityTier,
 } from "@/lib/map3d";
 
+import { FLOOR_HEIGHT_BUCKETS } from "@/lib/buildings3d";
+
 export interface LayerCounts {
   traffic?: number;
   transit?: number;
@@ -43,7 +45,7 @@ const EXTRA_LAYER_IDS: PublicLayerId[] = ["buildings", "terrain", "weatherFx", "
  * 지도 표시 설정 팝오버.
  *
  * 검색 메뉴와 중복되던 '명소 시점 바로가기'를 제거하고,
- * 3D/2D 전환 · 3D 표현 레이어 · 조명 · 화질 등 순수 지도 설정만 간결하게 모았다.
+ * 3D/2D 전환 · 3D 표현 레이어 · 평균 층 높이 · 조명 · 화질 등 순수 지도 설정만 간결하게 모았다.
  */
 export default function LayerControl3D({
   open,
@@ -56,6 +58,13 @@ export default function LayerControl3D({
   onChangeQuality,
   mapEngine,
   onChangeMapEngine,
+  avgFloorHeightM = null,
+  onChangeAvgFloorHeight,
+  sunShadows = true,
+  onToggleSunShadows,
+  sunTimeMin = null,
+  onChangeSunTimeMin,
+  onOpenSunBar,
 }: {
   open: boolean;
   onClose: () => void;
@@ -67,6 +76,13 @@ export default function LayerControl3D({
   onChangeQuality: (q: QualityTier) => void;
   mapEngine: MapEngineMode;
   onChangeMapEngine: (next: MapEngineMode) => void;
+  avgFloorHeightM?: number | null;
+  onChangeAvgFloorHeight?: (next: number | null) => void;
+  sunShadows?: boolean;
+  onToggleSunShadows?: () => void;
+  sunTimeMin?: number | null;
+  onChangeSunTimeMin?: (min: number | null) => void;
+  onOpenSunBar?: () => void;
 }) {
   if (!open) return null;
 
@@ -154,6 +170,130 @@ export default function LayerControl3D({
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {onChangeAvgFloorHeight && (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-[var(--text-faint)]">
+                    평균 층 높이 (창문 수)
+                  </span>
+                  <span className="tnum text-[11px] font-semibold text-[var(--text-muted)]">
+                    {avgFloorHeightM == null ? "자동(용도·층수)" : `${avgFloorHeightM.toFixed(1)}m/층`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-1 rounded-[var(--radius)] bg-[var(--surface-2)] p-1">
+                  <button
+                    type="button"
+                    aria-pressed={avgFloorHeightM == null}
+                    onClick={() => onChangeAvgFloorHeight(null)}
+                    className={`press rounded-lg py-1.5 text-[11px] font-bold transition ${
+                      avgFloorHeightM == null
+                        ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
+                        : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    자동
+                  </button>
+                  {FLOOR_HEIGHT_BUCKETS.map((bh) => {
+                    const active = avgFloorHeightM === bh;
+                    return (
+                      <button
+                        key={bh}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onChangeAvgFloorHeight(bh)}
+                        className={`press tnum rounded-lg py-1.5 text-[10.5px] font-bold transition ${
+                          active
+                            ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
+                            : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {bh.toFixed(1)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-[10.5px] leading-snug text-[var(--text-faint)]">
+                  건물 높이 ÷ 평균 층 높이로 외벽 창문 줄 수와 추정 개수를 반영합니다.
+                </p>
+              </div>
+            )}
+
+            {(onToggleSunShadows || onOpenSunBar) && (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-[var(--text-faint)]">
+                    태양 그림자
+                  </span>
+                  <span className="tnum text-[11px] font-semibold text-[var(--text-muted)]">
+                    {sunTimeMin == null
+                      ? "실시간"
+                      : `${String(Math.floor(sunTimeMin / 60)).padStart(2, "0")}:${String(sunTimeMin % 60).padStart(2, "0")}`}
+                  </span>
+                </div>
+                <div className="flex gap-1.5">
+                  {onToggleSunShadows && (
+                    <button
+                      type="button"
+                      aria-pressed={sunShadows}
+                      onClick={onToggleSunShadows}
+                      className={`press flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius)] border px-2 py-2 text-[11.5px] font-bold transition ${
+                        sunShadows
+                          ? "brand-fill"
+                          : "border-[var(--border)] bg-[var(--surface-2)]/70 text-[var(--text)]"
+                      }`}
+                    >
+                      <Icon name="sun" size={13.5} />
+                      <span>{sunShadows ? "그림자 켜짐" : "그림자 꺼짐"}</span>
+                    </button>
+                  )}
+                  {onOpenSunBar && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenSunBar();
+                        onClose();
+                      }}
+                      className="press flex flex-1 items-center justify-center gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]/70 px-2 py-2 text-[11.5px] font-bold text-[var(--text)] hover:border-[var(--brand)]/45"
+                    >
+                      <span>시간 조절 →</span>
+                    </button>
+                  )}
+                </div>
+                {onChangeSunTimeMin && (
+                  <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-[var(--radius)] bg-[var(--surface-2)] p-1">
+                    {(
+                      [
+                        { label: "실시간", val: null },
+                        { label: "09:00", val: 540 },
+                        { label: "12:30", val: 750 },
+                        { label: "16:00", val: 960 },
+                      ] as const
+                    ).map((pt) => {
+                      const active =
+                        pt.val == null
+                          ? sunTimeMin == null
+                          : sunTimeMin != null && Math.abs(sunTimeMin - pt.val) <= 3;
+                      return (
+                        <button
+                          key={pt.label}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onChangeSunTimeMin(pt.val)}
+                          className={`press tnum rounded-lg py-1 text-[10.5px] font-bold transition ${
+                            active
+                              ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
+                              : "text-[var(--text-muted)] hover:text-[var(--text)]"
+                          }`}
+                        >
+                          {pt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

@@ -254,6 +254,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M18.5 5.5h-5A2.5 2.5 0 0 0 11 8v11a2 2 0 0 1 2-2h5.5v-11.5Z" />
     </>
   ),
+  sprout: (
+    <>
+      <path d="M12 21v-8" />
+      <path d="M12 13C12 8.5 8.5 6 4 6c0 4.5 2.5 7 8 7Z" />
+      <path d="M12 11c0-3.5 3-6 8-6 0 4.5-3 6.5-8 6Z" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;
@@ -263,6 +270,8 @@ export const MODE_ICON: Record<ModeId, { name: IconName; color: string }> = {
   medical: { name: "medical", color: "#e11d48" },
   transit: { name: "bus", color: "#0284c7" },
   food: { name: "utensils", color: "#ea580c" },
+  agri: { name: "sprout", color: "#15803d" },
+  tour: { name: "mountain", color: "#0ea5e9" },
   life: { name: "shoppingBag", color: "#0d9488" },
   waste: { name: "recycle", color: "#0d9488" },
   dong: { name: "mapHome", color: "#2563eb" },
@@ -276,6 +285,7 @@ export const FILTER_ICON: Record<MapFilterId, IconName> = {
   gov: "landmark",
   school: "graduationCap",
   mart: "cart",
+  agri: "sprout",
   library: "book",
   transit: "bus",
   traffic: "car",
@@ -300,11 +310,11 @@ export const LAYER_ICON: Record<PublicLayerId, IconName> = {
 
 export const PRESET_ICON: Record<string, IconName> = {
   city: "map",
-  baegun: "waves",
-  naeson: "city",
-  gocheon: "landmark",
-  wangsong: "train",
-  moraksan: "mountain",
+  sangnim: "waves",
+  anui: "city",
+  gaepyeong: "landmark",
+  daebongsan: "mountain",
+  baekmudong: "mountain",
 };
 
 export const MOOD_ICON: Record<LightingMood, IconName> = {

@@ -158,5 +158,78 @@ console.log("\n인구 데이터");
   );
 }
 
+// 농업 거점 시설 좌표 검증
+console.log("\n농업 거점 시설");
+{
+  const src = readFileSync(join(root, "src/lib/agriculture.ts"), "utf8");
+  const body = src.split("export const HAMYANG_AGRI_FACILITIES")[1].split("];")[0];
+  const agri = [...body.matchAll(/\{[\s\S]*?\}/g)]
+    .map((m) => {
+      const name = m[0].match(/name:\s*"([^"]+)"/)?.[1];
+      const dong = m[0].match(/dong:\s*"([^"]+)"/)?.[1];
+      const lat = m[0].match(/lat:\s*(-?[\d.]+)/)?.[1];
+      const lng = m[0].match(/lng:\s*(-?[\d.]+)/)?.[1];
+      return name && dong && lat && lng ? { name, dong, lat: Number(lat), lng: Number(lng) } : null;
+    })
+    .filter(Boolean);
+
+  check(`시설 수 ${agri.length}개`, agri.length >= 10, `${agri.length}개`);
+  for (const f of agri) {
+    const inCounty = inside(f.lat, f.lng, ring);
+    const dongPoly = dongRings[f.dong];
+    const inDong = dongPoly ? inside(f.lat, f.lng, dongPoly) : false;
+    check(
+      `${f.name} (${f.dong})`,
+      inCounty && inDong,
+      inCounty ? (inDong ? "" : `${f.dong} 경계 밖`) : "함양군 경계 밖",
+    );
+  }
+}
+
+function checkExportedDongPoints(title, file, exportName) {
+  console.log(`\n${title}`);
+  const src = readFileSync(join(root, file), "utf8");
+  const body = src.split(`export const ${exportName}`)[1].split("];")[0];
+  const rows = [...body.matchAll(/\{[\s\S]*?\}/g)]
+    .map((m) => {
+      const name = m[0].match(/name:\s*"([^"]+)"/)?.[1];
+      const dong = m[0].match(/dong:\s*"([^"]+)"/)?.[1];
+      const lat = m[0].match(/lat:\s*(-?[\d.]+)/)?.[1];
+      const lng = m[0].match(/lng:\s*(-?[\d.]+)/)?.[1];
+      return name && dong && lat && lng ? { name, dong, lat: Number(lat), lng: Number(lng) } : null;
+    })
+    .filter(Boolean);
+  check(`${title} ${rows.length}개`, rows.length > 0, `${rows.length}개`);
+  for (const r of rows) {
+    const inCounty = inside(r.lat, r.lng, ring);
+    const dongPoly = dongRings[r.dong];
+    const inDong = dongPoly ? inside(r.lat, r.lng, dongPoly) : false;
+    check(
+      `${r.name} (${r.dong})`,
+      inCounty && inDong,
+      inCounty ? (inDong ? "" : `${r.dong} 경계 밖`) : "함양군 경계 밖",
+    );
+  }
+}
+
+checkExportedDongPoints("산간 고개", "src/lib/mountainSafety.ts", "HAMYANG_MOUNTAIN_PASSES");
+checkExportedDongPoints("5일장", "src/lib/mountainSafety.ts", "HAMYANG_5DAY_MARKETS");
+checkExportedDongPoints("보건소·보건지소", "src/lib/ruralLife.ts", "HAMYANG_HEALTH_CENTERS");
+checkExportedDongPoints("면 단위 필수생활", "src/lib/ruralLife.ts", "HAMYANG_RURAL_ESSENTIALS");
+checkExportedDongPoints("함양 8경·선비문화", "src/lib/tourism.ts", "HAMYANG_HERITAGE_SPOTS");
+
+console.log("\n3D 트레일 경유지");
+{
+  const src = readFileSync(join(root, "src/lib/tourism.ts"), "utf8");
+  const body = src.split("export const HAMYANG_TRAILS")[1].split("export const CHILSEON")[0];
+  const wps = [...body.matchAll(/name:\s*"([^"]+)",\s*lat:\s*(-?[\d.]+),\s*lng:\s*(-?[\d.]+)/g)].map(
+    (m) => ({ name: m[1], lat: Number(m[2]), lng: Number(m[3]) }),
+  );
+  check(`경유지 ${wps.length}개`, wps.length >= 10, `${wps.length}개`);
+  for (const wp of wps) {
+    check(`${wp.name}`, inside(wp.lat, wp.lng, ring), `${wp.lat}, ${wp.lng}`);
+  }
+}
+
 console.log(failed === 0 ? "\n전부 통과" : `\n${failed}건 실패`);
 process.exit(failed === 0 ? 0 : 1);

@@ -105,6 +105,117 @@ function buildRooftopCoreRing(ring: [number, number][]): [number, number][] | nu
   return core;
 }
 
+export const FLOOR_HEIGHT_BUCKETS = [2.6, 3.0, 3.4, 3.8, 4.4] as const;
+export type FloorHeightBucket = (typeof FLOOR_HEIGHT_BUCKETS)[number];
+export type FloorHeightBucketTag = "fh26" | "fh30" | "fh34" | "fh38" | "fh44";
+
+export const DEFAULT_AVG_FLOOR_HEIGHT_M = 3.1;
+
+/** 건물 용도별 평균 층고(m) 기본값 */
+export const CATEGORY_AVG_FLOOR_HEIGHT_M: Record<BuildingCatCode, number> = {
+  a: 2.9,
+  r: 2.8,
+  c: 3.6,
+  s: 3.5,
+  i: 4.2,
+  o: 3.1,
+};
+
+/** 건물 용도별 외벽 창문 1칸(베이) 평균 폭(m) */
+export const CATEGORY_WINDOW_BAY_M: Record<BuildingCatCode, number> = {
+  a: 3.6,
+  r: 3.2,
+  c: 2.6,
+  s: 2.8,
+  i: 5.0,
+  o: 3.2,
+};
+
+export function quantizeFloorHeightBucket(floorHeightM: number): FloorHeightBucket {
+  let best: FloorHeightBucket = FLOOR_HEIGHT_BUCKETS[0];
+  let bestDiff = Math.abs(floorHeightM - best);
+  for (let i = 1; i < FLOOR_HEIGHT_BUCKETS.length; i++) {
+    const b = FLOOR_HEIGHT_BUCKETS[i];
+    const diff = Math.abs(floorHeightM - b);
+    if (diff < bestDiff) {
+      best = b;
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
+
+export function floorHeightBucketTag(bucket: FloorHeightBucket): FloorHeightBucketTag {
+  switch (bucket) {
+    case 2.6:
+      return "fh26";
+    case 3.0:
+      return "fh30";
+    case 3.4:
+      return "fh34";
+    case 3.8:
+      return "fh38";
+    case 4.4:
+      return "fh44";
+  }
+}
+
+export function computePolygonPerimeterM(ring: [number, number][]): number {
+  let total = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const dx = (ring[i + 1][0] - ring[i][0]) * METERS_PER_LNG;
+    const dy = (ring[i + 1][1] - ring[i][1]) * METERS_PER_LAT;
+    total += Math.hypot(dx, dy);
+  }
+  return total;
+}
+
+export interface BuildingWindowMetrics {
+  effectiveHeightM: number;
+  avgFloorHeightM: number;
+  windowRows: number;
+  windowsPerFloor: number;
+  totalWindows: number;
+  bucket: FloorHeightBucket;
+}
+
+export function computeBuildingWindows(opts: {
+  heightM: number;
+  minHeightM?: number;
+  floors?: number | null;
+  category?: BuildingCatCode | null;
+  perimeterM?: number | null;
+  avgFloorHeightOverrideM?: number | null;
+}): BuildingWindowMetrics {
+  const effectiveHeightM = Math.max(2.4, opts.heightM - Math.max(0, opts.minHeightM ?? 0));
+  const cat: BuildingCatCode =
+    opts.category && opts.category in CATEGORY_AVG_FLOOR_HEIGHT_M ? opts.category : "o";
+  let avgFloorHeightM: number;
+  if (opts.avgFloorHeightOverrideM != null && opts.avgFloorHeightOverrideM > 0) {
+    avgFloorHeightM = opts.avgFloorHeightOverrideM;
+  } else if (opts.floors != null && opts.floors > 0) {
+    avgFloorHeightM = Math.round(Math.min(4.8, Math.max(2.4, effectiveHeightM / opts.floors)) * 10) / 10;
+  } else {
+    avgFloorHeightM = CATEGORY_AVG_FLOOR_HEIGHT_M[cat];
+  }
+  const windowRows = Math.max(1, Math.round(effectiveHeightM / avgFloorHeightM));
+  const bayM = CATEGORY_WINDOW_BAY_M[cat];
+  const windowsPerFloor =
+    opts.perimeterM != null && opts.perimeterM > 0
+      ? Math.max(2, Math.round(opts.perimeterM / bayM))
+      : Math.max(4, Math.round(windowRows <= 3 ? 6 : 12));
+  const totalWindows = windowRows * windowsPerFloor;
+  const bucket = quantizeFloorHeightBucket(avgFloorHeightM);
+  return {
+    effectiveHeightM,
+    avgFloorHeightM,
+    windowRows,
+    windowsPerFloor,
+    totalWindows,
+    bucket,
+  };
+}
+
 export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuildings3D {
   const [ox, oy] = payload.origin;
   const invScale = 1 / payload.scale;
@@ -132,6 +243,15 @@ export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuil
     }
     ring.push(ring[0]);
 
+    const perim = Math.round(computePolygonPerimeterM(ring));
+    const wm = computeBuildingWindows({
+      heightM: h,
+      minHeightM: mh,
+      floors: f,
+      category: c,
+      perimeterM: perim,
+    });
+
     buildings.push({
       type: "Feature",
       id: idx + 1,
@@ -141,6 +261,12 @@ export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuil
         c,
         f,
         n,
+        perim,
+        fh: wm.avgFloorHeightM,
+        wr: wm.windowRows,
+        wf: wm.windowsPerFloor,
+        wc: wm.totalWindows,
+        fhb: floorHeightBucketTag(wm.bucket),
       },
       geometry: {
         type: "Polygon",

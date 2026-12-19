@@ -316,9 +316,9 @@ export const MOOD_SPECS: Record<ResolvedMood, MoodSpec> = {
 };
 
 /** 실제 함양군 태양 고도각(일출·일몰 박명 포함) 기준으로 낮·노을·야경 자동 판정 */
-export function resolveLightingMood(mood: LightingMood): ResolvedMood {
+export function resolveLightingMood(mood: LightingMood, date: Date = new Date()): ResolvedMood {
   if (mood !== "auto") return mood;
-  const sun = getSunPosition(new Date());
+  const sun = getSunPosition(date);
   if (sun.altitudeDeg > 6.5) return "day";
   if (sun.altitudeDeg >= -4.5) return "sunset";
   return "night";
@@ -416,6 +416,7 @@ export type MapFilterId =
   | "gov"
   | "school"
   | "mart"
+  | "agri"
   | "library"
   | "transit"
   | "traffic"
@@ -425,7 +426,7 @@ export interface MapFilterMeta {
   id: MapFilterId;
   label: string;
   color: string;
-  placeCategory?: "FD6" | "CE7" | "HP8" | "PO3" | "SC4" | "MT1";
+  placeCategory?: "FD6" | "CE7" | "HP8" | "PO3" | "SC4" | "MT1" | "AGRI";
 }
 
 export const MAP_FILTERS: MapFilterMeta[] = [
@@ -435,6 +436,7 @@ export const MAP_FILTERS: MapFilterMeta[] = [
   { id: "gov", label: "관공서", color: "#0369a1", placeCategory: "PO3" },
   { id: "school", label: "학교", color: "#0f766e", placeCategory: "SC4" },
   { id: "mart", label: "마트", color: "#0284c7", placeCategory: "MT1" },
+  { id: "agri", label: "농업", color: "#15803d", placeCategory: "AGRI" },
   { id: "library", label: "도서관", color: "#2563eb" },
   { id: "transit", label: "대중교통", color: "#0284c7" },
   { id: "traffic", label: "교통상황", color: "#d97706" },
@@ -730,6 +732,11 @@ export interface PickedBuilding {
   heightM: number | null;
   minHeightM: number | null;
   estimatedFloors: number | null;
+  avgFloorHeightM: number;
+  windowRows: number;
+  windowsPerFloor: number;
+  estimatedWindows: number;
+  perimeterM: number | null;
   elevationM: number | null;
   dong: string | null;
   osmName: string | null;

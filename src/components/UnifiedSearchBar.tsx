@@ -12,6 +12,10 @@ import type { LandmarkItem } from "@/components/KakaoMap";
 import { DONG_BBOX } from "@/lib/dong-boundaries";
 import { CAMERA_PRESETS, type CameraPreset } from "@/lib/map3d";
 import { HAMYANG_BUS_ROUTES } from "@/lib/hamyangTransitData";
+import { AGRI_KIND_LABEL, HAMYANG_AGRI_FACILITIES } from "@/lib/agriculture";
+import { HAMYANG_MOUNTAIN_PASSES } from "@/lib/mountainSafety";
+import { HAMYANG_HEALTH_CENTERS, HAMYANG_RURAL_ESSENTIALS, RURAL_ESSENTIAL_LABEL } from "@/lib/ruralLife";
+import { HAMYANG_HERITAGE_SPOTS, HERITAGE_KIND_LABEL } from "@/lib/tourism";
 import { pushRecent } from "@/components/SearchOverlay";
 import type { Cctv } from "@/lib/cctvTypes";
 import type {
@@ -494,6 +498,177 @@ export default function UnifiedSearchBar({
           subtitle: s.address || "함양군 쉼터",
           icon: "shield",
           shelter: s,
+        });
+      }
+
+      const agriKeyword =
+        ql.includes("농업") ||
+        ql.includes("농기계") ||
+        ql.includes("로컬푸드") ||
+        ql.includes("apc") ||
+        ql.includes("산지유통") ||
+        ql.includes("시장") ||
+        ql.includes("산양삼");
+      const agriMatches = HAMYANG_AGRI_FACILITIES.filter(
+        (f) =>
+          agriKeyword ||
+          f.name.toLowerCase().includes(ql) ||
+          f.dong.toLowerCase().includes(ql) ||
+          f.specialty.toLowerCase().includes(ql) ||
+          f.addr.toLowerCase().includes(ql),
+      ).slice(0, 6);
+      for (const f of agriMatches) {
+        out.push({
+          kind: "place",
+          cat: "place",
+          key: `agri:${f.id}`,
+          title: f.name,
+          subtitle: `${AGRI_KIND_LABEL[f.kind]} · ${f.specialty}`,
+          badge: f.dong,
+          icon: "sprout",
+          place: {
+            id: `agri:${f.id}`,
+            name: f.name,
+            category: "AGRI",
+            categoryName: `${AGRI_KIND_LABEL[f.kind]} · ${f.specialty}`,
+            phone: f.phone,
+            address: f.addr,
+            roadAddress: f.addr,
+            lat: f.lat,
+            lng: f.lng,
+            distance: null,
+            url: "",
+          },
+        });
+      }
+
+      const hcKeyword = ql.includes("보건") || ql.includes("치매");
+      const hcMatches = HAMYANG_HEALTH_CENTERS.filter(
+        (hc) =>
+          hcKeyword ||
+          hc.name.toLowerCase().includes(ql) ||
+          hc.dong.toLowerCase().includes(ql),
+      ).slice(0, 5);
+      for (const hc of hcMatches) {
+        out.push({
+          kind: "place",
+          cat: "medical",
+          key: `hc:${hc.id}`,
+          title: hc.name,
+          subtitle: hc.note ?? hc.addr,
+          badge: hc.dong,
+          icon: "medical",
+          place: {
+            id: `hc:${hc.id}`,
+            name: hc.name,
+            category: "HP8",
+            categoryName: hc.note ?? "지역보건의료기관",
+            phone: hc.phone,
+            address: hc.addr,
+            roadAddress: hc.addr,
+            lat: hc.lat,
+            lng: hc.lng,
+            distance: null,
+            url: "",
+          },
+        });
+      }
+
+      const essKeyword =
+        ql.includes("무인") || ql.includes("발급") || ql.includes("주유") || ql.includes("lpg") || ql.includes("학교");
+      const essMatches = HAMYANG_RURAL_ESSENTIALS.filter(
+        (e) =>
+          essKeyword ||
+          e.name.toLowerCase().includes(ql) ||
+          e.detail.toLowerCase().includes(ql),
+      ).slice(0, 5);
+      for (const e of essMatches) {
+        out.push({
+          kind: "place",
+          cat: "place",
+          key: `ess:${e.id}`,
+          title: e.name,
+          subtitle: `${RURAL_ESSENTIAL_LABEL[e.kind]} · ${e.detail}`,
+          badge: e.dong,
+          icon: e.kind === "school" ? "graduationCap" : e.kind === "kiosk" ? "landmark" : "zap",
+          place: {
+            id: `ess:${e.id}`,
+            name: e.name,
+            category: e.kind === "school" ? "SC4" : e.kind === "fuel" ? "OL7" : "PO3",
+            categoryName: `${RURAL_ESSENTIAL_LABEL[e.kind]} · ${e.detail}`,
+            phone: "",
+            address: e.addr,
+            roadAddress: e.addr,
+            lat: e.lat,
+            lng: e.lng,
+            distance: null,
+            url: "",
+          },
+        });
+      }
+
+      const passKeyword = ql.includes("고개") || ql.includes("결빙");
+      const passMatches = HAMYANG_MOUNTAIN_PASSES.filter(
+        (p) =>
+          passKeyword ||
+          p.name.toLowerCase().includes(ql) ||
+          p.road.toLowerCase().includes(ql),
+      );
+      for (const p of passMatches) {
+        out.push({
+          kind: "place",
+          cat: "place",
+          key: `pass:${p.id}`,
+          title: p.name,
+          subtitle: `${p.road} · 해발 ${p.elevationM}m · ${p.desc}`,
+          badge: `${p.elevationM}m`,
+          icon: "mountain",
+          place: {
+            id: `pass:${p.id}`,
+            name: p.name,
+            category: "CT1",
+            categoryName: `${p.road} · 해발 ${p.elevationM}m`,
+            phone: "",
+            address: `경상남도 함양군 ${p.dong} (${p.borderNote})`,
+            roadAddress: `경상남도 함양군 ${p.dong} (${p.borderNote})`,
+            lat: p.lat,
+            lng: p.lng,
+            distance: null,
+            url: "",
+          },
+        });
+      }
+
+      const tourKeyword =
+        ql.includes("둘레길") || ql.includes("선비") || ql.includes("정자") || ql.includes("계곡") || ql.includes("폭포") || ql.includes("관광");
+      const spotMatches = HAMYANG_HERITAGE_SPOTS.filter(
+        (s) =>
+          tourKeyword ||
+          s.name.toLowerCase().includes(ql) ||
+          s.season.toLowerCase().includes(ql),
+      ).slice(0, 6);
+      for (const s of spotMatches) {
+        out.push({
+          kind: "place",
+          cat: "place",
+          key: `spot:${s.id}`,
+          title: s.name,
+          subtitle: `${HERITAGE_KIND_LABEL[s.kind]} · ${s.season}`,
+          badge: s.dong,
+          icon: "mountain",
+          place: {
+            id: `spot:${s.id}`,
+            name: s.name,
+            category: "CT1",
+            categoryName: `${HERITAGE_KIND_LABEL[s.kind]} · 해발 ${s.eleM}m`,
+            phone: "",
+            address: `경상남도 함양군 ${s.dong}`,
+            roadAddress: `경상남도 함양군 ${s.dong}`,
+            lat: s.lat,
+            lng: s.lng,
+            distance: null,
+            url: "",
+          },
         });
       }
     }

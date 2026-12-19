@@ -184,7 +184,7 @@ export async function GET(req: Request) {
     ),
   ].slice(0, MAX_CATEGORIES);
 
-  const FACILITY: readonly string[] = ["PARK", "PKG", "WC", "SEC", "MFG"];
+  const FACILITY: readonly string[] = ["PARK", "PKG", "WC", "SEC", "MFG", "AGRI"];
   const facilityKinds = wanted.filter((c): c is FacilityKind => FACILITY.includes(c));
   const codes = wanted.filter((c) => !FACILITY.includes(c) && (c as string) !== "ETC");
 

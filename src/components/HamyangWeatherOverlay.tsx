@@ -12,6 +12,7 @@ import {
   type MoonPosition,
 } from "@/lib/astronomy";
 import { beaufortFromMps } from "@/lib/wind";
+import { dateForKstMinutes } from "@/lib/sunShadows";
 import type { LightingMood, ResolvedMood } from "@/lib/map3d";
 import type { WeatherNow } from "@/lib/types";
 
@@ -457,6 +458,7 @@ export default function HamyangWeatherOverlay({
   weather,
   resolvedMood,
   lightingMood = "auto",
+  sunTimeMin = null,
   sheetOpen = false,
 }: {
   map: MlMap | null;
@@ -464,13 +466,14 @@ export default function HamyangWeatherOverlay({
   weather: WeatherNow | null;
   resolvedMood: ResolvedMood;
   lightingMood?: LightingMood;
+  sunTimeMin?: number | null;
   sheetOpen?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stateRef = useRef({ enabled, weather, resolvedMood, lightingMood, sheetOpen });
+  const stateRef = useRef({ enabled, weather, resolvedMood, lightingMood, sunTimeMin, sheetOpen });
   useEffect(() => {
-    stateRef.current = { enabled, weather, resolvedMood, lightingMood, sheetOpen };
-  }, [enabled, weather, resolvedMood, lightingMood, sheetOpen]);
+    stateRef.current = { enabled, weather, resolvedMood, lightingMood, sunTimeMin, sheetOpen };
+  }, [enabled, weather, resolvedMood, lightingMood, sunTimeMin, sheetOpen]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -493,12 +496,14 @@ export default function HamyangWeatherOverlay({
     let lastTs = performance.now();
     let elapsedTotal = 0;
 
-    let celestialKey = `${stateRef.current.resolvedMood}:${stateRef.current.lightingMood}`;
+    let celestialKey = `${stateRef.current.resolvedMood}:${stateRef.current.lightingMood}:${stateRef.current.sunTimeMin ?? "live"}`;
     let celestialLastMs = Date.now();
     let celestial: CelestialScene = resolveCelestialScene(
       stateRef.current.resolvedMood,
-      stateRef.current.lightingMood === "auto",
-      new Date(celestialLastMs),
+      stateRef.current.lightingMood === "auto" || stateRef.current.sunTimeMin != null,
+      stateRef.current.sunTimeMin != null
+        ? dateForKstMinutes(stateRef.current.sunTimeMin, new Date(celestialLastMs))
+        : new Date(celestialLastMs),
     );
 
     const reducedMotion =
@@ -545,15 +550,22 @@ export default function HamyangWeatherOverlay({
         weather: curWeather,
         resolvedMood: mood,
         lightingMood: lMood,
+        sunTimeMin: curSunTimeMin,
         sheetOpen: curSheetOpen,
       } = stateRef.current;
 
-      const curCelestialKey = `${mood}:${lMood}`;
+      const curCelestialKey = `${mood}:${lMood}:${curSunTimeMin ?? "live"}`;
       const wallNow = Date.now();
       if (curCelestialKey !== celestialKey || wallNow - celestialLastMs >= 30_000) {
         celestialKey = curCelestialKey;
         celestialLastMs = wallNow;
-        celestial = resolveCelestialScene(mood, lMood === "auto", new Date(wallNow));
+        celestial = resolveCelestialScene(
+          mood,
+          lMood === "auto" || curSunTimeMin != null,
+          curSunTimeMin != null
+            ? dateForKstMinutes(curSunTimeMin, new Date(wallNow))
+            : new Date(wallNow),
+        );
       }
 
       const kind = classifyWeather(curWeather);

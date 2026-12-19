@@ -17,17 +17,18 @@ import { DONG_BOUNDARIES } from "@/lib/dong-boundaries";
 import { DONG_POPULATION, density as calcDensity } from "@/lib/population";
 import { dongFor, isInsideHamyang } from "@/lib/geo";
 import { LEVEL_COLOR, type TrafficSegment } from "@/lib/traffic";
+import type { TourismTrail } from "@/lib/tourism";
 import { fadeSegments } from "@/lib/edgeFade";
 import { TRAFFIC_FADE_PROTOCOL, registerTrafficFadeProtocol } from "@/lib/trafficTileFade";
 import {
   NIGHT_ROOF_COLOR,
-  NIGHT_WINDOW_PATTERN,
   addNightLightLayers,
+  buildNightWindowPatternExpr,
   registerWindowPatterns,
   setNightBuildingLights,
   setNightLightsVisible,
 } from "@/lib/nightCity";
-import { FACADE_PATTERN, registerFacadePatterns } from "@/lib/facades";
+import { buildFacadePatternExpr, registerFacadePatterns } from "@/lib/facades";
 import {
   bearingDeg,
   collapseCenterlineForDisplay,
@@ -68,10 +69,16 @@ import {
   BUILDING_CAT_LABEL,
   buildArchitecturalColorExpr,
   buildRoofColorExpr,
+  computeBuildingWindows,
   loadHamyangBuildings3D,
   type BuildingCatCode,
 } from "@/lib/buildings3d";
 import { resolveCelestialScene } from "@/lib/astronomy";
+import {
+  buildBuildingSunShadows,
+  dateForKstMinutes,
+  shadowStyleForScene,
+} from "@/lib/sunShadows";
 import {
   buildTrafficSpeedGrid,
   computeCalibratedBusPos,
@@ -715,6 +722,7 @@ export interface Map3DProps {
   busPositions: BusPositionsPayload[];
   busPaths: Record<string, RouteSegments>;
   trackedRoutePath?: RouteSegments | null;
+  activeTrail?: TourismTrail | null;
   landmarks: LandmarkItem[];
   evStations: EvStation[];
   shelters: ShelterItem[];
@@ -735,6 +743,9 @@ export interface Map3DProps {
   dong3dMetric: Dong3DMetric;
   quality: QualityTier;
   lightingMood: LightingMood;
+  avgFloorHeightM?: number | null;
+  sunShadows?: boolean;
+  sunTimeMin?: number | null;
   airGrade: AirGrade | null;
   weatherPrecip: string | null;
   weatherNow?: WeatherNow | null;
@@ -899,6 +910,7 @@ export default function Map3D(props: Map3DProps) {
     busPositions,
     busPaths,
     trackedRoutePath,
+    activeTrail,
     landmarks,
     evStations,
     shelters,
@@ -919,6 +931,9 @@ export default function Map3D(props: Map3DProps) {
     dong3dMetric,
     quality,
     lightingMood,
+    avgFloorHeightM = null,
+    sunShadows = true,
+    sunTimeMin = null,
     airGrade,
     weatherPrecip,
     weatherNow,
@@ -931,6 +946,9 @@ export default function Map3D(props: Map3DProps) {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
+  const overtureBuildingsRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const lastShadowKeyRef = useRef<string>("");
+  const [overtureVersion, setOvertureVersion] = useState(0);
   /** 배경 지도를 마지막으로 어느 모드 색으로 칠했는지 — 같은 모드면 다시 칠하지 않는다 */
   const appliedBaseMoodRef = useRef<ResolvedMood | null>(null);
   const [mapInstance, setMapInstance] = useState<MlMap | null>(null);
@@ -1348,6 +1366,12 @@ export default function Map3D(props: Map3DProps) {
             maxzoom: 16,
             tolerance: 0.5,
           });
+          map.addSource("hamyang-sun-cast-shadow-src", {
+            type: "geojson",
+            data: emptyFC(),
+            maxzoom: 16,
+            tolerance: 0.45,
+          });
           map.addSource("hamyang-mask-src", { type: "geojson", data: buildMaskGeoJSON() });
           map.addSource("hamyang-border-src", { type: "geojson", data: buildCityBorderGeoJSON() });
           map.addSource("dong-polys-src", { type: "geojson", data: emptyFC() });
@@ -1356,6 +1380,8 @@ export default function Map3D(props: Map3DProps) {
           map.addSource("hover-building-src", { type: "geojson", data: emptyFC() });
           map.addSource("traffic-src", { type: "geojson", data: emptyFC() });
           map.addSource("tracked-route-src", { type: "geojson", data: emptyFC() });
+          map.addSource("tourism-trail-src", { type: "geojson", data: emptyFC() });
+          map.addSource("tourism-trail-pts-src", { type: "geojson", data: emptyFC() });
           map.addSource("bus-routes-src", { type: "geojson", data: emptyFC() });
           map.addSource("vehicles-shadow-src", { type: "geojson", data: emptyFC() });
           map.addSource("vehicles-3d-src", { type: "geojson", data: emptyFC() });
@@ -1561,6 +1587,20 @@ export default function Map3D(props: Map3DProps) {
           const initBldVis = latestRef.current.activeLayers.buildings ? "visible" : "none";
           map.addLayer(
             {
+              id: "hamyang-sun-cast-shadow",
+              type: "fill",
+              source: "hamyang-sun-cast-shadow-src",
+              minzoom: 11.8,
+              layout: { visibility: initBldVis },
+              paint: {
+                "fill-color": "#0f172a",
+                "fill-opacity": ["interpolate", ["linear"], ["zoom"], 11.8, 0, 13.2, 0.32],
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
               id: "hamyang-overture-tall-shadow",
               type: "fill",
               source: "hamyang-overture-buildings-src",
@@ -1731,6 +1771,9 @@ export default function Map3D(props: Map3DProps) {
             rSrc?.setData(decoded.roofs);
             // 야경 — 멀리서도 보이는 건물 불빛 점
             setNightBuildingLights(map, decoded.buildings);
+            overtureBuildingsRef.current = decoded.buildings;
+            lastShadowKeyRef.current = "";
+            setOvertureVersion((v) => v + 1);
 
             const outsideClipFilter = ["!", ["within", decoded.clipPolygon]] as ExpressionSpecification;
             if (map.getLayer("hamyang-buildings-3d")) {
@@ -1995,6 +2038,55 @@ export default function Map3D(props: Map3DProps) {
             },
             beforeBuildings,
           );
+
+          // ── 3D 관광 · 둘레길 코스 경로선 & 경유지 ──
+          map.addLayer({
+            id: "tourism-trail-casing",
+            type: "line",
+            source: "tourism-trail-src",
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": "#ffffff", "line-width": 8.5, "line-opacity": 0.92 },
+          });
+          map.addLayer({
+            id: "tourism-trail-line",
+            type: "line",
+            source: "tourism-trail-src",
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": ["get", "color"],
+              "line-width": 4.6,
+              "line-opacity": 0.96,
+            },
+          });
+          map.addLayer({
+            id: "tourism-trail-pts",
+            type: "circle",
+            source: "tourism-trail-pts-src",
+            paint: {
+              "circle-radius": 6.5,
+              "circle-color": ["get", "color"],
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2.4,
+            },
+          });
+          map.addLayer({
+            id: "tourism-trail-labels",
+            type: "symbol",
+            source: "tourism-trail-pts-src",
+            layout: {
+              "text-field": ["get", "label"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": 12,
+              "text-offset": [0, -1.25],
+              "text-anchor": "bottom",
+              "text-allow-overlap": true,
+            },
+            paint: {
+              "text-color": "#0f172a",
+              "text-halo-color": "#ffffff",
+              "text-halo-width": 2.2,
+            },
+          });
 
           // ── 실시간 운행 버스 노선 ──
           const initTransitVis = latestRef.current.activeLayers.transit ? "visible" : "none";
@@ -2886,12 +2978,21 @@ export default function Map3D(props: Map3DProps) {
               });
             } else if (lid === "hamyang-overture-buildings-3d" || lid === "hamyang-buildings-3d") {
               const rawH = Number(propsObj.h ?? propsObj.render_height ?? propsObj.height);
-              const hM = Number.isFinite(rawH) && rawH > 0 ? Math.round(rawH) : 10;
+              const rawMinH = Number(propsObj.mh ?? propsObj.render_min_height ?? propsObj.min_height);
+              const hM = Number.isFinite(rawH) && rawH > 0 ? rawH : 10;
+              const minHM = Number.isFinite(rawMinH) && rawMinH >= 0 ? rawMinH : 0;
               const rawF = Number(propsObj.f);
-              const floors =
-                Number.isFinite(rawF) && rawF > 0 ? Math.round(rawF) : Math.max(1, Math.round(hM / 3.1));
+              const rawPerim = Number(propsObj.perim);
               const catCode = typeof propsObj.c === "string" ? (propsObj.c as BuildingCatCode) : null;
               const catLabel = catCode && catCode in BUILDING_CAT_LABEL ? BUILDING_CAT_LABEL[catCode] : null;
+              const wm = computeBuildingWindows({
+                heightM: hM,
+                minHeightM: minHM,
+                floors: Number.isFinite(rawF) && rawF > 0 ? rawF : null,
+                category: catCode,
+                perimeterM: Number.isFinite(rawPerim) && rawPerim > 0 ? rawPerim : null,
+                avgFloorHeightOverrideM: latestRef.current.avgFloorHeightM,
+              });
               const overtureName = typeof propsObj.n === "string" && propsObj.n ? propsObj.n : null;
               const bName =
                 overtureName ??
@@ -2904,7 +3005,7 @@ export default function Map3D(props: Map3DProps) {
                 x,
                 y,
                 title: bName,
-                subtitle: `${catLabel ? `${catLabel} · ` : ""}약 ${floors}층 (${hM}m) · 클릭해 상세 조회`,
+                subtitle: `${catLabel ? `${catLabel} · ` : ""}약 ${wm.windowRows}층 (${Math.round(hM)}m · 층고 ${wm.avgFloorHeightM.toFixed(1)}m · 창문 약 ${wm.totalWindows}개)`,
                 accent: "#0284c7",
               });
             } else if (lid === "dong-3d-prism") {
@@ -3062,14 +3163,20 @@ export default function Map3D(props: Map3DProps) {
               const heightM = Number.isFinite(rawH) && rawH > 0 ? rawH : 8;
               const minHeightM = Number.isFinite(rawMinH) && rawMinH >= 0 ? rawMinH : 0;
               const rawF = Number(propsObj.f);
-              const estimatedFloors =
-                Number.isFinite(rawF) && rawF > 0
-                  ? Math.round(rawF)
-                  : Math.max(1, Math.round((heightM - minHeightM) / 3.1));
+              const rawPerim = Number(propsObj.perim);
               const elev = map.queryTerrainElevation?.(e.lngLat);
               const catCode = typeof propsObj.c === "string" ? (propsObj.c as BuildingCatCode) : null;
               const catLabel =
                 catCode && catCode in BUILDING_CAT_LABEL ? BUILDING_CAT_LABEL[catCode] : null;
+              const perimeterM = Number.isFinite(rawPerim) && rawPerim > 0 ? Math.round(rawPerim) : null;
+              const wm = computeBuildingWindows({
+                heightM,
+                minHeightM,
+                floors: Number.isFinite(rawF) && rawF > 0 ? rawF : null,
+                category: catCode,
+                perimeterM,
+                avgFloorHeightOverrideM: p.avgFloorHeightM,
+              });
               const overtureName =
                 typeof propsObj.n === "string" && propsObj.n ? propsObj.n : null;
               const building: PickedBuilding = {
@@ -3077,7 +3184,12 @@ export default function Map3D(props: Map3DProps) {
                 lng: e.lngLat.lng,
                 heightM,
                 minHeightM,
-                estimatedFloors,
+                estimatedFloors: wm.windowRows,
+                avgFloorHeightM: wm.avgFloorHeightM,
+                windowRows: wm.windowRows,
+                windowsPerFloor: wm.windowsPerFloor,
+                estimatedWindows: wm.totalWindows,
+                perimeterM,
                 elevationM: typeof elev === "number" && Number.isFinite(elev) ? elev : null,
                 dong: dongFor(e.lngLat.lat, e.lngLat.lng),
                 osmName:
@@ -3206,9 +3318,14 @@ export default function Map3D(props: Map3DProps) {
     if (!map || !readyRef.current) return;
     const p = latestRef.current;
     const spec = resolveQuality(p.quality);
-    const resolvedMoodId = resolveLightingMood(p.lightingMood);
+    const simDate = p.sunTimeMin != null ? dateForKstMinutes(p.sunTimeMin) : new Date();
+    const resolvedMoodId = resolveLightingMood(p.lightingMood, simDate);
     const moodSpec = MOOD_SPECS[resolvedMoodId];
-    const celestial = resolveCelestialScene(resolvedMoodId, p.lightingMood === "auto");
+    const celestial = resolveCelestialScene(
+      resolvedMoodId,
+      p.lightingMood === "auto" || p.sunTimeMin != null,
+      simDate,
+    );
 
     // 1) PixelRatio 동적 조정 (성능 최적화)
     const targetPr = Math.min(window.devicePixelRatio || 1, spec.maxPixelRatio);
@@ -3346,7 +3463,11 @@ export default function Map3D(props: Map3DProps) {
       map.setPaintProperty(
         "hamyang-overture-buildings-3d",
         "fill-extrusion-pattern",
-        nightWindows ? NIGHT_WINDOW_PATTERN : facades ? FACADE_PATTERN : undefined,
+        nightWindows
+          ? buildNightWindowPatternExpr(p.avgFloorHeightM)
+          : facades
+            ? buildFacadePatternExpr(p.avgFloorHeightM)
+            : undefined,
       );
       if (map.getLayer("hamyang-overture-roof-cap")) {
         map.setLayoutProperty(
@@ -3408,11 +3529,50 @@ export default function Map3D(props: Map3DProps) {
         buildRoofColorExpr(moodSpec.id),
       );
     }
+    const shadowsOn = (p.sunShadows ?? true) && p.activeLayers.buildings;
+    const shStyle = shadowStyleForScene(
+      celestial.activeBody,
+      celestial.activeAltitudeDeg,
+      moodSpec.id,
+      celestial.effMoon.fraction,
+    );
+    const showCast = shadowsOn && shStyle.visible;
+    if (map.getLayer("hamyang-sun-cast-shadow")) {
+      map.setLayoutProperty(
+        "hamyang-sun-cast-shadow",
+        "visibility",
+        showCast ? "visible" : "none",
+      );
+      map.setPaintProperty("hamyang-sun-cast-shadow", "fill-color", shStyle.color);
+      map.setPaintProperty("hamyang-sun-cast-shadow", "fill-opacity", [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        11.8,
+        0,
+        13.2,
+        shStyle.opacity,
+      ]);
+      if (showCast && overtureBuildingsRef.current) {
+        const sKey = `${celestial.activeAzimuthDeg.toFixed(1)}:${celestial.activeAltitudeDeg.toFixed(1)}`;
+        if (lastShadowKeyRef.current !== sKey) {
+          const castSrc = map.getSource("hamyang-sun-cast-shadow-src") as GeoJSONSource | undefined;
+          castSrc?.setData(
+            buildBuildingSunShadows(
+              overtureBuildingsRef.current,
+              celestial.activeAzimuthDeg,
+              celestial.activeAltitudeDeg,
+            ),
+          );
+          lastShadowKeyRef.current = sKey;
+        }
+      }
+    }
     if (map.getLayer("hamyang-overture-shadow")) {
       map.setLayoutProperty(
         "hamyang-overture-shadow",
         "visibility",
-        p.activeLayers.buildings ? "visible" : "none",
+        p.activeLayers.buildings && shadowsOn ? "visible" : "none",
       );
       map.setPaintProperty("hamyang-overture-shadow", "fill-translate", celestial.shadowTranslate);
       map.setPaintProperty("hamyang-overture-shadow", "fill-opacity", [
@@ -3422,14 +3582,14 @@ export default function Map3D(props: Map3DProps) {
         12.0,
         0,
         13.4,
-        celestial.shadowOpacity,
+        showCast ? 0.08 : celestial.shadowOpacity,
       ]);
     }
     if (map.getLayer("hamyang-overture-tall-shadow")) {
       map.setLayoutProperty(
         "hamyang-overture-tall-shadow",
         "visibility",
-        p.activeLayers.buildings && spec.id !== "low" ? "visible" : "none",
+        p.activeLayers.buildings && shadowsOn && !showCast && spec.id !== "low" ? "visible" : "none",
       );
       map.setPaintProperty(
         "hamyang-overture-tall-shadow",
@@ -3552,7 +3712,7 @@ export default function Map3D(props: Map3DProps) {
       map.setLayoutProperty(
         "hamyang-buildings-shadow",
         "visibility",
-        p.activeLayers.buildings ? "visible" : "none",
+        p.activeLayers.buildings && shadowsOn ? "visible" : "none",
       );
       map.setPaintProperty("hamyang-buildings-shadow", "fill-translate", celestial.shadowTranslate);
       map.setPaintProperty("hamyang-buildings-shadow", "fill-opacity", [
@@ -3581,6 +3741,7 @@ export default function Map3D(props: Map3DProps) {
         "visibility",
         p.activeLayers.terrain && spec.hillshade ? "visible" : "none",
       );
+      map.setPaintProperty("hamyang-hillshade", "hillshade-exaggeration", shadowsOn ? 0.68 : 0.45);
       map.setPaintProperty("hamyang-hillshade", "hillshade-illumination-direction", celestial.hillshadeDirection);
       map.setPaintProperty("hamyang-hillshade", "hillshade-highlight-color", moodSpec.hillshadeHighlight);
       map.setPaintProperty("hamyang-hillshade", "hillshade-shadow-color", moodSpec.hillshadeShadow);
@@ -3803,6 +3964,43 @@ export default function Map3D(props: Map3DProps) {
                   coordinates: chunk.map(([lat, lng]) => [lng, lat]),
                 },
               })),
+          }
+        : emptyFC(),
+    );
+
+    const trail = p.activeTrail;
+    setSrc(
+      "tourism-trail-src",
+      trail && trail.waypoints.length >= 2
+        ? {
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                properties: { id: trail.id, name: trail.name, color: trail.color },
+                geometry: {
+                  type: "LineString",
+                  coordinates: trail.waypoints.map((wp) => [wp.lng, wp.lat]),
+                },
+              },
+            ],
+          }
+        : emptyFC(),
+    );
+    setSrc(
+      "tourism-trail-pts-src",
+      trail && trail.waypoints.length > 0
+        ? {
+            type: "FeatureCollection",
+            features: trail.waypoints.map((wp) => ({
+              type: "Feature",
+              properties: {
+                name: wp.name,
+                label: `${wp.name} (${wp.eleM}m)`,
+                color: trail.color,
+              },
+              geometry: { type: "Point", coordinates: [wp.lng, wp.lat] },
+            })),
           }
         : emptyFC(),
     );
@@ -4583,8 +4781,12 @@ export default function Map3D(props: Map3DProps) {
     applyQualityAndEnv();
   }, [
     mapReady,
+    overtureVersion,
     quality,
     lightingMood,
+    sunShadows,
+    sunTimeMin,
+    avgFloorHeightM,
     activeLayers.buildings,
     activeLayers.terrain,
     airGrade,
@@ -4629,6 +4831,7 @@ export default function Map3D(props: Map3DProps) {
     medicalOpen,
     emergencyRooms,
     trackedRoutePath,
+    activeTrail,
     landmarks,
     evStations,
     shelters,
@@ -4956,11 +5159,16 @@ export default function Map3D(props: Map3DProps) {
         map={mapInstance}
         enabled={activeLayers.weatherFx}
         weather={weatherNow ?? null}
-        resolvedMood={
+        resolvedMood={(() => {
           // 날씨 연출은 트윈을 밤과 같이 그린다
-          resolveLightingMood(lightingMood) === "twin" ? "night" : resolveLightingMood(lightingMood)
-        }
+          const rm = resolveLightingMood(
+            lightingMood,
+            sunTimeMin != null ? dateForKstMinutes(sunTimeMin) : new Date(),
+          );
+          return rm === "twin" ? "night" : rm;
+        })()}
         lightingMood={lightingMood}
+        sunTimeMin={sunTimeMin}
         sheetOpen={sheetOpen}
       />
       {hoverTip && (

@@ -79,7 +79,8 @@ export type CategoryKey =
   | "MFG"
   | "PARK"
   | "WC"
-  | "SEC";
+  | "SEC"
+  | "AGRI";
 
 export interface CategoryDef {
   code: CategoryKey;
@@ -104,6 +105,7 @@ export const CATEGORIES: CategoryDef[] = [
   { code: "BK9", label: "은행·금융", emoji: "🏦", color: "#0f766e" },
   { code: "SW8", label: "터미널·역", emoji: "🚉", color: "#7c3aed" },
   { code: "MFG", label: "제조·농공단지", emoji: "🏭", color: "#475569" },
+  { code: "AGRI", label: "농업·유통", emoji: "🌾", color: "#15803d" },
   { code: "PARK", label: "공원", emoji: "🌳", color: "#16a34a" },
   { code: "WC", label: "공중화장실", emoji: "🚻", color: "#0284c7" },
   { code: "SEC", label: "방범 CCTV", emoji: "📹", color: "#64748b" },

@@ -2,6 +2,9 @@
 
 import useSWR from "swr";
 import MapCard from "@/components/MapCard";
+import { computeBuildingWindows, type BuildingCatCode } from "@/lib/buildings3d";
+import { getSunPosition } from "@/lib/astronomy";
+import { computeShadowMetrics, dateForKstMinutes } from "@/lib/sunShadows";
 import { formatDistance } from "@/lib/format";
 import type { ApiEnvelope } from "@/lib/types";
 import type { BuildingInfoPayload, NearbyCivicItem, PickedBuilding } from "@/lib/map3d";
@@ -15,18 +18,31 @@ const CIVIC_ICON: Record<NearbyCivicItem["kind"], string> = {
   factory: "🏭",
 };
 
+const CAT_LABEL_TO_CODE: Record<string, BuildingCatCode> = {
+  "아파트·공동주택": "a",
+  "주거·주택": "r",
+  "상업·업무": "c",
+  "학교·공공": "s",
+  "산업·물류": "i",
+  "일반 건축물": "o",
+};
+
 /**
  * 3D 지도에서 건물을 눌렀을 때 뜨는 상세 카드.
  *
- * 벡터 타일의 실측 높이·추정 층수·SRTM 해발고도와
+ * 벡터 타일·Overture 실측 높이, 평균 층 높이 기준 추정 층수·창문 수, SRTM 해발고도와
  * /api/building 역지오코딩(도로명주소·건물명) 및 반경 내 함양군 공공시설을 함께 보여준다.
  */
 export default function BuildingCard({
   building,
+  avgFloorHeightM = null,
+  sunTimeMin = null,
   onFocusPoint,
   onClose,
 }: {
   building: PickedBuilding;
+  avgFloorHeightM?: number | null;
+  sunTimeMin?: number | null;
   onFocusPoint?: (lat: number, lng: number) => void;
   onClose: () => void;
 }) {
@@ -51,6 +67,35 @@ export default function BuildingCard({
     address ? address.replace(/^경상남도\s*함양군\s*/, "") : isLoading ? "주소 확인 중…" : null,
   ].filter(Boolean);
 
+  const heightM = building.heightM ?? 0;
+  const sun = getSunPosition(sunTimeMin != null ? dateForKstMinutes(sunTimeMin) : new Date());
+  const shadowMetrics =
+    heightM > 0 ? computeShadowMetrics(heightM, sun.azimuthDeg, sun.altitudeDeg) : null;
+  const catCode =
+    building.buildingClass && building.buildingClass in CAT_LABEL_TO_CODE
+      ? CAT_LABEL_TO_CODE[building.buildingClass]
+      : null;
+  const wm =
+    heightM > 0
+      ? computeBuildingWindows({
+          heightM,
+          minHeightM: building.minHeightM ?? 0,
+          floors:
+            avgFloorHeightM == null && building.estimatedFloors != null && building.estimatedFloors > 0
+              ? building.estimatedFloors
+              : null,
+          category: catCode,
+          perimeterM: building.perimeterM,
+          avgFloorHeightOverrideM: avgFloorHeightM,
+        })
+      : null;
+
+  const displayFloors = wm?.windowRows ?? building.estimatedFloors;
+  const displayFloorH = wm?.avgFloorHeightM ?? building.avgFloorHeightM;
+  const displayWindows = wm?.totalWindows ?? building.estimatedWindows;
+  const displayRows = wm?.windowRows ?? building.windowRows;
+  const displayCols = wm?.windowsPerFloor ?? building.windowsPerFloor;
+
   return (
     <MapCard
       title={title}
@@ -59,7 +104,11 @@ export default function BuildingCard({
       copyAddress={address || undefined}
       share={{
         title,
-        text: [address, building.heightM ? `높이 약 ${Math.round(building.heightM)}m` : ""]
+        text: [
+          address,
+          building.heightM ? `높이 약 ${Math.round(building.heightM)}m` : "",
+          displayWindows ? `추정 창문 약 ${displayWindows.toLocaleString("ko-KR")}개` : "",
+        ]
           .filter(Boolean)
           .join(" · "),
         lat: building.lat,
@@ -67,8 +116,8 @@ export default function BuildingCard({
       }}
       onClose={onClose}
     >
-      {/* 건축물 3D 입체 제원 */}
-      <div className="mt-3 grid grid-cols-3 gap-1.5">
+      {/* 건축물 3D 입체 제원 (높이 · 평균 층고/층수 · 창문 수 · 지반 고도) */}
+      <div className="mt-3 grid grid-cols-2 gap-1.5">
         <div className="rounded-[var(--radius)] bg-[var(--surface-2)] px-2.5 py-2 text-center">
           <div className="text-[11px] font-bold text-[var(--text-faint)]">건물 높이</div>
           <div className="tnum mt-0.5 text-[length:var(--text-base)] font-extrabold">
@@ -76,22 +125,50 @@ export default function BuildingCard({
               ? `약 ${Math.round(building.heightM)}m`
               : "미상"}
           </div>
+          {building.perimeterM != null && building.perimeterM > 0 && (
+            <div className="tnum text-[10.5px] text-[var(--text-faint)]">
+              외벽 둘레 약 {building.perimeterM}m
+            </div>
+          )}
         </div>
         <div className="rounded-[var(--radius)] bg-[var(--surface-2)] px-2.5 py-2 text-center">
-          <div className="text-[11px] font-bold text-[var(--text-faint)]">추정 층수</div>
+          <div className="text-[11px] font-bold text-[var(--text-faint)]">추정 층수 · 층고</div>
           <div className="tnum mt-0.5 text-[length:var(--text-base)] font-extrabold">
-            {building.estimatedFloors != null && building.estimatedFloors > 0
-              ? `약 ${building.estimatedFloors}층`
-              : "미상"}
+            {displayFloors != null && displayFloors > 0 ? `약 ${displayFloors}층` : "미상"}
           </div>
+          <div className="tnum text-[10.5px] text-[var(--text-faint)]">
+            평균 {displayFloorH.toFixed(1)}m/층{avgFloorHeightM != null ? " (수동)" : ""}
+          </div>
+        </div>
+        <div className="rounded-[var(--radius)] bg-[var(--surface-2)] px-2.5 py-2 text-center">
+          <div className="text-[11px] font-bold text-[var(--text-faint)]">추정 창문 수</div>
+          <div className="tnum mt-0.5 text-[length:var(--text-base)] font-extrabold text-[var(--brand)]">
+            {displayWindows > 0 ? `약 ${displayWindows.toLocaleString("ko-KR")}개` : "미상"}
+          </div>
+          {displayRows > 0 && displayCols > 0 && (
+            <div className="tnum text-[10.5px] text-[var(--text-faint)]">
+              세로 {displayRows}줄 × 가로 {displayCols}칸
+            </div>
+          )}
         </div>
         <div className="rounded-[var(--radius)] bg-[var(--surface-2)] px-2.5 py-2 text-center">
           <div className="text-[11px] font-bold text-[var(--text-faint)]">지반 고도</div>
           <div className="tnum mt-0.5 text-[length:var(--text-base)] font-extrabold">
             {building.elevationM != null ? `해발 ${Math.round(building.elevationM)}m` : "미상"}
           </div>
+          <div className="text-[10.5px] text-[var(--text-faint)]">SRTM 지형 기준</div>
         </div>
       </div>
+
+      {shadowMetrics && (
+        <div className="tnum mt-1.5 flex items-center justify-center gap-1.5 rounded-[var(--radius)] bg-amber-500/10 px-2.5 py-1.5 text-[11.5px] font-bold text-amber-800 dark:text-amber-300">
+          <span aria-hidden>☀️</span>
+          <span>
+            태양 그림자 · 약 {Math.round(shadowMetrics.lengthM)}m ({shadowMetrics.cardinalKo}쪽 · 고도{" "}
+            {Math.round(sun.altitudeDeg)}°)
+          </span>
+        </div>
+      )}
 
       {/* 지번 / 도로명 주소 */}
       {(info?.roadAddress || info?.lotAddress) && (

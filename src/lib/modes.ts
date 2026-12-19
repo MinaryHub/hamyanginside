@@ -12,6 +12,8 @@ export type ModeId =
   | "medical"
   | "transit"
   | "food"
+  | "agri"
+  | "tour"
   | "life"
   | "waste"
   | "dong"
@@ -21,6 +23,12 @@ export type ModeId =
 export type CardId =
   | "emergency"
   | "industry"
+  | "agriculture"
+  | "mountainSafety"
+  | "ruralTransit"
+  | "ruralHealth"
+  | "ruralEssentials"
+  | "tourism"
   | "compare"
   | "weather"
   | "air"
@@ -80,30 +88,30 @@ export const MODES: ModeDef[] = [
     label: "날씨·공기",
     icon: "☀️",
     tint: "#e6f4fe",
-    hint: "지금 날씨 · 공기 · 무더위·한파 쉼터",
+    hint: "지금 날씨 · 공기 · 산불·고개 결빙 · 무더위·한파 쉼터",
     categories: [],
     layers: NO_LAYERS,
-    cards: ["air", "weather", "shelter"],
+    cards: ["air", "weather", "mountainSafety", "shelter"],
   },
   {
     id: "medical",
     label: "병원·약국",
     icon: "🏥",
     tint: "#fee9ee",
-    hint: "응급실 병상 · 지금 문 연 병원·약국",
+    hint: "응급실 병상 · 문 연 병원·약국 · 보건지소 · 권역 이송",
     categories: ["HP8", "PM9"],
     layers: { ...NO_LAYERS, places: true },
-    cards: ["emergency", "medical"],
+    cards: ["emergency", "medical", "ruralHealth"],
   },
   {
     id: "transit",
     label: "버스·교통",
     icon: "🚌",
     tint: "#dff1fd",
-    hint: "농어촌버스 도착 · 도로 소통 · 전기차 충전",
+    hint: "농어촌버스 · 시외·행복택시 · 5일장 · 도로 소통 · 전기차",
     categories: ["SW8", "PKG"],
     layers: { places: true, bus: true, incidents: true, traffic: true, cctv: true },
-    cards: ["traffic", "transit", "ev", "cctv"],
+    cards: ["traffic", "transit", "ruralTransit", "ev", "cctv"],
   },
   {
     id: "food",
@@ -116,14 +124,36 @@ export const MODES: ModeDef[] = [
     cards: ["currency"],
   },
   {
+    id: "agri",
+    label: "농업",
+    icon: "🌾",
+    tint: "#e3f5e8",
+    hint: "영농 기상 · 작물 통계 · 농기계임대 · APC · 5일장",
+    categories: ["AGRI"],
+    list: false,
+    layers: { ...NO_LAYERS, places: true },
+    cards: ["agriculture"],
+  },
+  {
+    id: "tour",
+    label: "관광·길",
+    icon: "⛰️",
+    tint: "#e0f2fe",
+    hint: "선비문화 · 화림동 정자길 · 지리산 둘레길 · 칠선계곡",
+    categories: ["CT1"],
+    list: false,
+    layers: { ...NO_LAYERS, places: true },
+    cards: ["tourism"],
+  },
+  {
     id: "life",
     label: "생활소식",
     icon: "📢",
     tint: "#e2f5f1",
-    hint: "군정·행사 소식 · 도서관 · 쓰레기 배출 · 함양사랑상품권",
+    hint: "군정 소식 · 무인발급기·주유소·작은학교 · 도서관 · 쓰레기",
     categories: [],
     layers: NO_LAYERS,
-    cards: ["notices", "libraries", "waste", "currency"],
+    cards: ["notices", "ruralEssentials", "libraries", "waste", "currency"],
   },
   {
     id: "waste",

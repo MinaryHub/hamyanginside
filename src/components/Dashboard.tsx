@@ -89,6 +89,7 @@ import DongCard from "@/components/DongCard";
 import MapCard from "@/components/MapCard";
 import BuildingCard from "@/components/BuildingCard";
 import LayerControl3D from "@/components/LayerControl3D";
+import SunShadowBar from "@/components/SunShadowBar";
 import QuickLayerBar from "@/components/QuickLayerBar";
 import Map3DLegend from "@/components/Map3DLegend";
 import InstallHint from "@/components/InstallHint";
@@ -111,6 +112,15 @@ import LibrariesPanel from "@/components/panels/LibrariesPanel";
 import NoticesPanel from "@/components/panels/NoticesPanel";
 import DongComparePanel from "@/components/panels/DongComparePanel";
 import LocalCurrencyPanel from "@/components/panels/LocalCurrencyPanel";
+import AgriculturePanel from "@/components/panels/AgriculturePanel";
+import MountainSafetyPanel from "@/components/panels/MountainSafetyPanel";
+import RuralTransitPanel from "@/components/panels/RuralTransitPanel";
+import RuralHealthPanel from "@/components/panels/RuralHealthPanel";
+import RuralEssentialsPanel from "@/components/panels/RuralEssentialsPanel";
+import TourismPanel from "@/components/panels/TourismPanel";
+import { AGRI_KIND_LABEL, type AgriFacility } from "@/lib/agriculture";
+import { HAMYANG_TERMINAL } from "@/lib/mountainSafety";
+import { CHILSEON_RESERVATION_GUIDE, type TourismTrail } from "@/lib/tourism";
 import BuildBadge from "@/components/BuildBadge";
 import {
   ALL_MAP_FILTER_IDS,
@@ -295,7 +305,9 @@ export default function Dashboard({
 
 const INFO_BUTTONS: { id: ModeId; label: string; title: string }[] = [
   { id: "news", label: "뉴스", title: "함양군 실시간 지역 뉴스" },
-  { id: "life", label: "생활소식", title: "군정·행사 공지 · 쓰레기 배출 · 함양사랑상품권" },
+  { id: "life", label: "생활소식", title: "군정·행사 공지 · 무인발급기·주유소·작은학교 · 쓰레기" },
+  { id: "agri", label: "농업", title: "영농 기상 · 작물 통계 · 농기계임대 · APC · 5일장" },
+  { id: "tour", label: "관광·길", title: "선비문화 · 화림동 정자길 · 지리산 둘레길 · 칠선계곡" },
   { id: "dong", label: "함양 정보", title: "인구 · 11개 읍·면 현황 · 생활 인프라 · 산업" },
 ];
 
@@ -346,6 +358,23 @@ function DashboardInner({
   const [dong3dMetric, setDong3dMetric] = useState<Dong3DMetric>("population");
   const [quality3d, setQuality3d] = useState<QualityTier>("auto");
   const [lightingMood, setLightingMood] = useState<LightingMood>("auto");
+  const [avgFloorHeightM, setAvgFloorHeightM] = useState<number | null>(null);
+  const [sunShadows, setSunShadows] = useState(true);
+  const [sunTimeMin, setSunTimeMin] = useState<number | null>(null);
+  const [sunBarOpen, setSunBarOpen] = useState(false);
+  const [sunPlaying, setSunPlaying] = useState(false);
+  const [activeTrail, setActiveTrail] = useState<TourismTrail | null>(null);
+
+  useEffect(() => {
+    if (!sunPlaying) return;
+    const id = window.setInterval(() => {
+      setSunTimeMin((cur) => {
+        if (cur == null || cur >= 1080) return 420;
+        return Math.min(1080, cur + 10);
+      });
+    }, 180);
+    return () => window.clearInterval(id);
+  }, [sunPlaying]);
   const [focusTarget, setFocusTarget] = useState<FocusTarget3D | null>(null);
   const [cameraPreset, setCameraPreset] = useState<{ preset: CameraPreset; seq: number } | null>(
     null,
@@ -1098,6 +1127,72 @@ function DashboardInner({
     [placeList, handleSelectPlace, focus, revealMap],
   );
 
+  const selectAgriFacility = useCallback(
+    (f: AgriFacility) => {
+      enableFilter("agri");
+      const pid = `agri:${f.id}`;
+      const existing = placeList.find((p) => p.id === pid);
+      if (existing) {
+        handleSelectPlace(existing);
+        focus(f.lat, f.lng, 280);
+        return;
+      }
+      const synthetic: Place = {
+        id: pid,
+        name: f.name,
+        category: "AGRI",
+        categoryName: `${AGRI_KIND_LABEL[f.kind]} · ${f.specialty}`,
+        phone: f.phone,
+        address: f.addr,
+        roadAddress: f.addr,
+        lat: f.lat,
+        lng: f.lng,
+        distance: null,
+        url: "",
+      };
+      setPinned(synthetic);
+      setMarker(null);
+      setSelectedPlaceId(pid);
+      focus(f.lat, f.lng, 280);
+      revealMap();
+    },
+    [enableFilter, placeList, handleSelectPlace, focus, revealMap],
+  );
+
+  const focusPin = useCallback(
+    (opts: {
+      id: string;
+      name: string;
+      category: Place["category"];
+      categoryName: string;
+      address: string;
+      phone?: string;
+      lat: number;
+      lng: number;
+      spanM?: number;
+    }) => {
+      const synthetic: Place = {
+        id: opts.id,
+        name: opts.name,
+        category: opts.category,
+        categoryName: opts.categoryName,
+        phone: opts.phone ?? "",
+        address: opts.address,
+        roadAddress: opts.address,
+        lat: opts.lat,
+        lng: opts.lng,
+        distance: null,
+        url: "",
+      };
+      setPinned(synthetic);
+      setMarker(null);
+      setSelectedPlaceId(opts.id);
+      focus(opts.lat, opts.lng, opts.spanM ?? 350);
+      revealMap();
+    },
+    [focus, revealMap],
+  );
+
   const selectStop = useCallback(
     (stop: BusStop) => {
       setSelectedPlaceId(null);
@@ -1817,6 +1912,185 @@ function DashboardInner({
             onFocusFactory={selectFactory}
           />
         );
+      case "agriculture":
+        return (
+          <AgriculturePanel
+            key={id}
+            weather={weather.data}
+            onFocusFacility={selectAgriFacility}
+            onOpenAgriNews={() => {
+              setNewsQuery("함양 농업");
+              setMode("news");
+            }}
+          />
+        );
+      case "mountainSafety":
+        return (
+          <MountainSafetyPanel
+            key={id}
+            weather={weather.data}
+            onFocusPass={(pass) =>
+              focusPin({
+                id: `pass:${pass.id}`,
+                name: pass.name,
+                category: "CT1",
+                categoryName: `${pass.road} · 해발 ${pass.elevationM}m`,
+                address: `경상남도 함양군 ${pass.dong} (${pass.borderNote})`,
+                lat: pass.lat,
+                lng: pass.lng,
+                spanM: 450,
+              })
+            }
+          />
+        );
+      case "ruralTransit":
+        return (
+          <RuralTransitPanel
+            key={id}
+            onFocusMarket={(m) =>
+              focusPin({
+                id: m.id,
+                name: `${m.name} (${m.daysLabel})`,
+                category: "AGRI",
+                categoryName: `함양 5일장 · ${m.nextLabel}`,
+                address: m.addr,
+                lat: m.lat,
+                lng: m.lng,
+                spanM: 280,
+              })
+            }
+            onFocusTerminal={() =>
+              focusPin({
+                id: "terminal:hamyang",
+                name: HAMYANG_TERMINAL.name,
+                category: "SW8",
+                categoryName: "시외·농어촌버스 허브",
+                address: HAMYANG_TERMINAL.addr,
+                lat: HAMYANG_TERMINAL.lat,
+                lng: HAMYANG_TERMINAL.lng,
+                spanM: 280,
+              })
+            }
+          />
+        );
+      case "ruralHealth":
+        return (
+          <RuralHealthPanel
+            key={id}
+            onFocusHealthCenter={(hc) =>
+              focusPin({
+                id: hc.id,
+                name: hc.name,
+                category: "HP8",
+                categoryName: hc.note ?? "지역보건의료기관",
+                address: hc.addr,
+                phone: hc.phone,
+                lat: hc.lat,
+                lng: hc.lng,
+                spanM: 280,
+              })
+            }
+            onFocusEmergencyTransfer={(er) => {
+              if (er.inHamyang) {
+                focusPin({
+                  id: er.id,
+                  name: er.name,
+                  category: "HP8",
+                  categoryName: `${er.role} · 차량 ${er.driveMin}`,
+                  address: er.addr,
+                  phone: er.phone,
+                  lat: er.lat,
+                  lng: er.lng,
+                  spanM: 320,
+                });
+              } else {
+                window.open(
+                  `https://map.kakao.com/link/to/${encodeURIComponent(er.name)},${er.lat},${er.lng}`,
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+              }
+            }}
+          />
+        );
+      case "ruralEssentials":
+        return (
+          <RuralEssentialsPanel
+            key={id}
+            onFocusEssential={(item) =>
+              focusPin({
+                id: item.id,
+                name: item.name,
+                category: item.kind === "school" ? "SC4" : item.kind === "fuel" ? "OL7" : "PO3",
+                categoryName: item.detail,
+                address: item.addr,
+                lat: item.lat,
+                lng: item.lng,
+                spanM: 280,
+              })
+            }
+          />
+        );
+      case "tourism":
+        return (
+          <TourismPanel
+            key={id}
+            activeTrailId={activeTrail?.id ?? null}
+            onSelectTrail={(trail) => {
+              setActiveTrail(trail);
+              if (trail && trail.waypoints.length > 0) {
+                const lats = trail.waypoints.map((w) => w.lat);
+                const lngs = trail.waypoints.map((w) => w.lng);
+                const pad = 0.008;
+                setFitBounds({
+                  minLat: Math.min(...lats) - pad,
+                  maxLat: Math.max(...lats) + pad,
+                  minLng: Math.min(...lngs) - pad,
+                  maxLng: Math.max(...lngs) + pad,
+                });
+                revealMap();
+              }
+            }}
+            onFlyToSpot={(spot) => {
+              setCameraPreset((cur) => ({
+                preset: {
+                  id: spot.id,
+                  label: spot.name,
+                  emoji: "⛰️",
+                  lat: spot.lat,
+                  lng: spot.lng,
+                  zoom: spot.zoom,
+                  pitch: spot.pitch,
+                  bearing: spot.bearing,
+                },
+                seq: (cur?.seq ?? 0) + 1,
+              }));
+              focusPin({
+                id: spot.id,
+                name: spot.name,
+                category: "CT1",
+                categoryName: `해발 ${spot.eleM}m · ${spot.season}`,
+                address: `경상남도 함양군 ${spot.dong}`,
+                lat: spot.lat,
+                lng: spot.lng,
+                spanM: 500,
+              });
+            }}
+            onFocusChilseon={() =>
+              focusPin({
+                id: "spot-chilseon",
+                name: CHILSEON_RESERVATION_GUIDE.title,
+                category: "CT1",
+                categoryName: `${CHILSEON_RESERVATION_GUIDE.season} · ${CHILSEON_RESERVATION_GUIDE.quota}`,
+                address: CHILSEON_RESERVATION_GUIDE.addr,
+                phone: CHILSEON_RESERVATION_GUIDE.phone,
+                lat: CHILSEON_RESERVATION_GUIDE.lat,
+                lng: CHILSEON_RESERVATION_GUIDE.lng,
+                spanM: 450,
+              })
+            }
+          />
+        );
       case "population":
         return (
           <PopulationPanel
@@ -1918,6 +2192,7 @@ function DashboardInner({
             busPositions={mapBusPositions}
             busPaths={mergedBusPaths}
             trackedRoutePath={trackedRoutePath}
+            activeTrail={activeTrail}
             landmarks={mapLandmarks}
             evStations={evMarkers}
             shelters={shelterMarkers}
@@ -1938,6 +2213,9 @@ function DashboardInner({
             dong3dMetric={dong3dMetric}
             quality={quality3d}
             lightingMood={lightingMood}
+            avgFloorHeightM={avgFloorHeightM}
+            sunShadows={sunShadows}
+            sunTimeMin={sunTimeMin}
             airGrade={airGrade}
             weatherPrecip={weather.data?.ok ? (weather.data.data.now?.precipitation ?? null) : null}
             weatherNow={weather.data?.ok ? (weather.data.data.now ?? null) : null}
@@ -2151,10 +2429,10 @@ function DashboardInner({
           </div>
         </div>
 
-        {/* 모바일 상단 정보 버튼: 뉴스 · 생활소식 · 함양 정보 · 날씨·습도 (항상 1-탭 노출) */}
+        {/* 모바일 상단 정보 버튼: 뉴스 · 생활소식 · 농업 · 관광·길 · 함양 정보 · 날씨·습도 */}
         <nav
           aria-label="함양 정보 패널"
-          className="pointer-events-auto mt-1.5 flex items-center gap-1.5 sm:hidden"
+          className="no-scrollbar pointer-events-auto mt-1.5 flex items-center gap-1.5 overflow-x-auto sm:hidden"
         >
           {INFO_BUTTONS.map((btn) => {
             const active = sheetOpen && mode === btn.id;
@@ -2166,7 +2444,7 @@ function DashboardInner({
                 aria-pressed={active}
                 onClick={() => toggleInfoMode(btn.id)}
                 title={btn.title}
-                className={`press flex h-8 min-w-0 flex-1 items-center justify-center gap-1 rounded-[var(--radius-full)] px-2 text-[12px] font-extrabold transition ${
+                className={`press flex h-8 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-full)] px-2.5 text-[12px] font-extrabold transition ${
                   active
                     ? "brand-fill border"
                     : "glass text-[var(--text)]"
@@ -2244,12 +2522,51 @@ function DashboardInner({
         onChangeMood={setLightingMood}
         quality={quality3d}
         onChangeQuality={setQuality3d}
+        avgFloorHeightM={avgFloorHeightM}
+        onChangeAvgFloorHeight={setAvgFloorHeightM}
+        sunShadows={sunShadows}
+        onToggleSunShadows={() => setSunShadows((s) => !s)}
+        sunTimeMin={sunTimeMin}
+        onChangeSunTimeMin={(m) => {
+          setSunPlaying(false);
+          setSunTimeMin(m);
+          if (m != null) setSunShadows(true);
+        }}
+        onOpenSunBar={() => setSunBarOpen(true)}
         mapEngine={mapEngine}
         onChangeMapEngine={(next) => {
           setMapEngine(next);
           setLayerPanelOpen(false);
         }}
       />
+
+      {/* 태양·그림자 시뮬레이터 바 */}
+      {is3d && (
+        <SunShadowBar
+          open={sunBarOpen}
+          onClose={() => {
+            setSunPlaying(false);
+            setSunBarOpen(false);
+          }}
+          sunShadows={sunShadows}
+          onToggleSunShadows={() => setSunShadows((s) => !s)}
+          sunTimeMin={sunTimeMin}
+          onChangeSunTimeMin={(m) => {
+            setSunPlaying(false);
+            setSunTimeMin(m);
+            if (m != null) setSunShadows(true);
+          }}
+          sunPlaying={sunPlaying}
+          onToggleSunPlaying={() => {
+            setSunShadows(true);
+            setSunPlaying((pl) => {
+              if (!pl && sunTimeMin == null) setSunTimeMin(480);
+              return !pl;
+            });
+          }}
+          lightingMood={lightingMood}
+        />
+      )}
 
       {/* 맨 아래 가운데: 방문자 수 · 빌드 버전 (지도 조작을 막지 않는다) */}
       <BuildBadge className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+3px)] left-1/2 z-10 -translate-x-1/2" />
@@ -2275,6 +2592,20 @@ function DashboardInner({
             </button>
           ) : (
             <>
+              <button
+                type="button"
+                aria-pressed={sunBarOpen || sunTimeMin != null}
+                onClick={() => setSunBarOpen((o) => !o)}
+                title="태양 위치 · 그림자 시뮬레이터"
+                aria-label="태양 위치 · 그림자 시뮬레이터"
+                className={`grid h-10 w-10 place-items-center sm:h-11 sm:w-11 ${
+                  sunBarOpen || sunTimeMin != null
+                    ? "brand-fill"
+                    : "text-amber-600 hover:bg-[var(--surface-2)] active:bg-[var(--surface-2)] dark:text-amber-400"
+                }`}
+              >
+                <Icon name="sun" size={17} strokeWidth={2} />
+              </button>
               <button
                 type="button"
                 onClick={handleCyclePitch}
@@ -2844,6 +3175,8 @@ function DashboardInner({
         <BuildingCard
           key={`${marker.building.lat.toFixed(4)},${marker.building.lng.toFixed(4)}`}
           building={marker.building}
+          avgFloorHeightM={avgFloorHeightM}
+          sunTimeMin={sunTimeMin}
           onFocusPoint={(lat, lng) => focus(lat, lng, 220)}
           onClose={() => setMarker(null)}
         />

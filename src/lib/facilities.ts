@@ -7,6 +7,7 @@ import {
 import { haversine } from "./geo";
 import { HAMYANG_FACTORIES } from "./hamyang-factories";
 import { industryGroup } from "./factories";
+import { AGRI_KIND_LABEL, HAMYANG_AGRI_FACILITIES } from "./agriculture";
 import type { FactoryItem, Place } from "./types";
 
 /**
@@ -15,7 +16,7 @@ import type { FactoryItem, Place } from "./types";
  * 지도 마커·목록·상세 카드는 이미 Place 를 다룬다. 새 자료마다 새 레이어를
  * 만드는 대신 Place 로 맞추면 그 모든 것이 그대로 동작한다.
  */
-export type FacilityKind = "PARK" | "PKG" | "WC" | "SEC" | "MFG";
+export type FacilityKind = "PARK" | "PKG" | "WC" | "SEC" | "MFG" | "AGRI";
 
 function fmtArea(m2: number | null): string {
   if (!m2) return "";
@@ -161,6 +162,27 @@ export function facilityPlaces(
         phone: "",
         address: f.address,
         roadAddress: f.address,
+        lat: f.lat,
+        lng: f.lng,
+        distance: haversine(center.lat, center.lng, f.lat, f.lng),
+        url: "",
+      });
+    }
+  }
+
+  /*
+   * 농업·임업 거점 시설 — 농업기술센터, 농기계임대사업소, 농협 APC, 로컬푸드·전통시장.
+   */
+  if (kinds.includes("AGRI")) {
+    for (const f of HAMYANG_AGRI_FACILITIES) {
+      out.push({
+        id: `agri:${f.id}`,
+        name: f.name,
+        category: "AGRI",
+        categoryName: `${AGRI_KIND_LABEL[f.kind]} · ${f.specialty}`,
+        phone: f.phone,
+        address: f.addr,
+        roadAddress: f.addr,
         lat: f.lat,
         lng: f.lng,
         distance: haversine(center.lat, center.lng, f.lat, f.lng),
