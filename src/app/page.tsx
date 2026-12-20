@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import Dashboard from "@/components/Dashboard";
 import { getInitialTransit } from "@/lib/initialTransit";
+import { getVisitorCount } from "@/lib/visitCounter";
 
-// 카카오 JS 키와 최신 대중교통 캐시 스냅샷을 요청 시점에 읽는다
+// 카카오 JS 키·최신 대중교통 캐시·방문자 수를 요청 시점에 읽는다
 export const dynamic = "force-dynamic";
 
 function Loading() {
@@ -16,13 +17,21 @@ function Loading() {
 }
 
 export default async function Home() {
-  const initialTransit = await getInitialTransit();
+  const [initialTransit, initialVisitorCount] = await Promise.all([
+    getInitialTransit(),
+    getVisitorCount().catch(() => null),
+  ]);
   return (
     // Dashboard 가 useSearchParams 로 URL 상태를 복원하므로 Suspense 가 필요하다
     <Suspense fallback={<Loading />}>
       <Dashboard
         appKey={process.env.NEXT_PUBLIC_KAKAO_JS_KEY}
         initialTransit={initialTransit}
+        initialVisitorCount={
+          initialVisitorCount
+            ? { today: initialVisitorCount.today, total: initialVisitorCount.total }
+            : null
+        }
       />
     </Suspense>
   );

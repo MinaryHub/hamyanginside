@@ -80,9 +80,20 @@ export default function VisitTracker() {
       headers: { "Content-Type": "application/json" },
       body: payload,
       keepalive: true,
-    }).catch(() => {
-      /* 통계 때문에 사용자 화면이 흔들릴 이유는 없다 */
-    });
+    })
+      .then((res) => (res.ok && res.status === 200 ? res.json() : null))
+      .then((data: { today?: number; total?: number } | null) => {
+        if (data && typeof data.today === "number" && typeof data.total === "number") {
+          window.dispatchEvent(
+            new CustomEvent("hamyang:visit-count", {
+              detail: { today: data.today, total: data.total },
+            }),
+          );
+        }
+      })
+      .catch(() => {
+        /* 통계 때문에 사용자 화면이 흔들릴 이유는 없다 */
+      });
   }, [pathname, mode]);
 
   return null;

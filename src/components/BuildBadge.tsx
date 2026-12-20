@@ -33,8 +33,14 @@ function builtLabel(raw: string): string {
 
 const fmt = (n: number) => n.toLocaleString("ko-KR");
 
-export default function BuildBadge({ className = "" }: { className?: string }) {
-  const [count, setCount] = useState<VisitorCount>(null);
+export default function BuildBadge({
+  className = "",
+  initialCount = null,
+}: {
+  className?: string;
+  initialCount?: VisitorCount;
+}) {
+  const [count, setCount] = useState<VisitorCount>(initialCount);
 
   useEffect(() => {
     let alive = true;
@@ -48,10 +54,18 @@ export default function BuildBadge({ className = "" }: { className?: string }) {
           /* 숫자 하나 못 받았다고 화면이 흔들릴 이유는 없다 */
         });
     };
+    const onVisit = (e: Event) => {
+      const detail = (e as CustomEvent<VisitorCount>).detail;
+      if (alive && detail && typeof detail.total === "number" && typeof detail.today === "number") {
+        setCount(detail);
+      }
+    };
+    window.addEventListener("hamyang:visit-count", onVisit);
     load();
     const t = window.setInterval(load, REFRESH_MS);
     return () => {
       alive = false;
+      window.removeEventListener("hamyang:visit-count", onVisit);
       window.clearInterval(t);
     };
   }, []);
@@ -69,9 +83,13 @@ export default function BuildBadge({ className = "" }: { className?: string }) {
         v{VERSION} · {SHA}
       </span>
       {count && (
-        <span aria-label={`오늘 방문자 ${count.today}명, 누적 방문자 ${count.total}명`}>
+        <span
+          className="pointer-events-auto cursor-default"
+          title={`오늘 방문자 ${fmt(count.today)}명 · 누적 방문자 ${fmt(count.total)}명`}
+          aria-label={`오늘 방문자 ${count.today}명, 누적 방문자 ${count.total}명`}
+        >
           <span className="mx-1.5 opacity-50">|</span>
-          오늘 {fmt(count.today)} · 누적 {fmt(count.total)}
+          방문 오늘 {fmt(count.today)} · 누적 {fmt(count.total)}
         </span>
       )}
     </div>

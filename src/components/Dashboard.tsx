@@ -294,13 +294,19 @@ function writeWarmBusFleet(env: ApiEnvelope<BusFleetPayload>) {
 export default function Dashboard({
   appKey,
   initialTransit,
+  initialVisitorCount = null,
 }: {
   appKey?: string;
   initialTransit?: InitialTransitData;
+  initialVisitorCount?: { today: number; total: number } | null;
 }) {
   return (
     <SWRConfig value={SWR_GLOBAL_CONFIG}>
-      <DashboardInner appKey={appKey} initialTransit={initialTransit} />
+      <DashboardInner
+        appKey={appKey}
+        initialTransit={initialTransit}
+        initialVisitorCount={initialVisitorCount}
+      />
     </SWRConfig>
   );
 }
@@ -316,9 +322,11 @@ const INFO_BUTTONS: { id: ModeId; label: string; title: string }[] = [
 function DashboardInner({
   appKey,
   initialTransit,
+  initialVisitorCount = null,
 }: {
   appKey?: string;
   initialTransit?: InitialTransitData;
+  initialVisitorCount?: { today: number; total: number } | null;
 }) {
   const initial = parseUrlState(useSearchParams());
 
@@ -2582,8 +2590,11 @@ function DashboardInner({
         />
       )}
 
-      {/* 맨 아래 가운데: 방문자 수 · 빌드 버전 (지도 조작을 막지 않는다) */}
-      <BuildBadge className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+3px)] left-1/2 z-10 -translate-x-1/2" />
+      {/* 맨 아래 가운데: 빌드 버전 · 방문자 수 (지도 조작을 막지 않는다) */}
+      <BuildBadge
+        initialCount={initialVisitorCount}
+        className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+3px)] left-1/2 z-10 -translate-x-1/2"
+      />
 
       {/* 우하단 순수 카메라 조작 캡슐 (중복 조명 버튼 제거, 시점·정북·내 위치·확대/축소만 유지) */}
       <div
