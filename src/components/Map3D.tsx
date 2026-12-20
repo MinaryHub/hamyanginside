@@ -42,9 +42,13 @@ import {
 } from "@/lib/busPath";
 import {
   appendBus3D,
+  busBodyColor,
+  busCategoryLabel,
   headingToKoreanDir,
+  type Bus3DCategory,
   type Vehicle3DBatch,
 } from "@/lib/transit3d";
+import { sampleCorridorBuses } from "@/lib/hamyangBusCorridors";
 import { buildDataPillarsGeoJSON } from "@/lib/data3d";
 import { industryGroup } from "@/lib/factories";
 import {
@@ -987,7 +991,7 @@ export default function Map3D(props: Map3DProps) {
       {
         routeId: string;
         routeName: string;
-        category?: "city" | "village" | "express" | "airport";
+        category?: Bus3DCategory;
         crowded: number | null;
         lowPlate: boolean;
         nodeName: string;
@@ -2686,14 +2690,14 @@ export default function Map3D(props: Map3DProps) {
             id: "vehicles-dots",
             type: "circle",
             source: "vehicles-labels-src",
-            maxzoom: 15.2,
+            maxzoom: 14.2,
             paint: {
               "circle-color": ["coalesce", ["get", "bg"], "#1c7ed6"],
-              "circle-radius": ["interpolate", ["linear"], ["zoom"], 11.5, 4.8, 14, 5.6],
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 11.5, 4.8, 13.2, 5.4],
               "circle-stroke-width": 2,
               "circle-stroke-color": "#ffffff",
-              "circle-opacity": ["interpolate", ["linear"], ["zoom"], 14, 1, 15.2, 0],
-              "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 14, 1, 15.2, 0],
+              "circle-opacity": ["interpolate", ["linear"], ["zoom"], 13.2, 1, 14.2, 0],
+              "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 13.2, 1, 14.2, 0],
             },
           });
           map.addLayer({
@@ -3002,17 +3006,27 @@ export default function Map3D(props: Map3DProps) {
               });
             } else if (lid === "vehicles-3d" || lid === "vehicles-labels") {
               if (propsObj.kind === "bus") {
+                const cat = typeof propsObj.category === "string"
+                  ? (propsObj.category as Bus3DCategory)
+                  : undefined;
+                const rName = String(propsObj.routeName ?? "");
+                const catLabel = busCategoryLabel(cat);
+                const srcMode = propsObj.sourceMode === "corridor" ? "corridor" : "live";
+                const cDesc = typeof propsObj.corridorDesc === "string" ? propsObj.corridorDesc : "";
                 const nodeName = typeof propsObj.nodeName === "string" ? propsObj.nodeName : "";
                 const rawHeading = Number(propsObj.heading);
                 const dirText = Number.isFinite(rawHeading)
-                  ? ` · ${headingToKoreanDir(rawHeading)} 진행`
+                  ? ` · ${headingToKoreanDir(rawHeading)}`
                   : "";
                 setHoverTip({
                   x,
                   y,
-                  title: `${String(propsObj.routeName ?? "")}번 버스${dirText}`,
-                  subtitle: `${nodeName ? `${nodeName} 부근 · ` : ""}클릭해 노선 경로 보기`,
-                  accent: "#0284c7",
+                  title: `[${catLabel}] ${rName}${dirText}`,
+                  subtitle:
+                    srcMode === "corridor"
+                      ? `${cDesc || nodeName} · 노선 운행 표현 · 클릭해 경로 보기`
+                      : `실시간 TAGO${nodeName ? ` · ${nodeName} 부근` : ""} · 클릭해 노선 경로 보기`,
+                  accent: busBodyColor(rName, null, cat),
                 });
               }
             } else if (lid === "stops-points" || lid === "stops-labels") {
@@ -4636,6 +4650,7 @@ export default function Map3D(props: Map3DProps) {
         const z = m.getZoom();
         const zoomScale = Math.max(0.95, Math.min(3.6, Math.pow(2, 15.6 - z) * 0.95));
         const compactFleet = marks.size > 35 && z < 15.2;
+        const busBaseLift = cur.activeLayers.terrain && resolveQuality(cur.quality).terrain ? 1.1 : 0;
         const trafficGrid = trafficGridRef.current;
         const toEvict: string[] = [];
 
@@ -4743,6 +4758,7 @@ export default function Map3D(props: Map3DProps) {
               routeId: item.routeId,
               routeName: item.routeName,
               category: item.category,
+              sourceMode: "live",
               lat: item.shown[0],
               lng: item.shown[1],
               heading: item.heading,
@@ -4752,11 +4768,20 @@ export default function Map3D(props: Map3DProps) {
             },
             zoomScale,
             compactFleet,
+            busBaseLift,
           );
         }
 
         for (const k of toEvict) marks.delete(k);
 
+        // 고속버스·시외버스 실측 도로망 노선 운행 (TAGO 실시간 버스가 없을 때는 터미널 시내버스도 함께 표시)
+        const corridorBuses = sampleCorridorBuses(frameWallMs, marks.size === 0);
+        for (const cb of corridorBuses) {
+          appendBus3D(batch, cb, zoomScale, compactFleet, busBaseLift);
+        }
+        if (corridorBuses.length > 0) {
+          anyBusMoving = true;
+        }
       }
 
       const shadowSrc = m.getSource("vehicles-shadow-src") as GeoJSONSource | undefined;

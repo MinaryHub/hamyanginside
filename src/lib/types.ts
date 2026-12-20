@@ -206,8 +206,8 @@ export interface BusPosition {
 export interface BusPositionsPayload {
   routeId: string;
   routeName: string;
-  /** 노선 분류: 농어촌·마을·광역/시외·공항 */
-  category?: "city" | "village" | "express" | "airport";
+  /** 노선 분류: 농어촌·마을·시외·고속·공항 */
+  category?: "city" | "village" | "intercity" | "express" | "airport";
   positions: BusPosition[];
   /** 조회에 쓴 지역명 */
   cityName: string;

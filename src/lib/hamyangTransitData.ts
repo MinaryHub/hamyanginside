@@ -5,7 +5,7 @@
  * - TAGO_SERVICE_KEY 설정 시 국토교통부 TAGO (cityCode=38380) 실시간 도착·버스 위치와 결합된다.
  */
 
-export type BusRouteCategory = "city" | "village" | "express" | "airport";
+export type BusRouteCategory = "city" | "village" | "intercity" | "express" | "airport";
 
 export interface HamyangBusRouteMeta {
   id: string;

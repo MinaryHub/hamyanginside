@@ -677,6 +677,16 @@ export const CAMERA_PRESETS: CameraPreset[] = [
     bearing: -22,
   },
   {
+    id: "terminal",
+    label: "터미널·IC (3D 버스)",
+    emoji: "🚌",
+    lat: 35.5222,
+    lng: 127.7345,
+    zoom: 16.2,
+    pitch: 58,
+    bearing: 26,
+  },
+  {
     id: "anui",
     label: "안의·화림동",
     emoji: "🏞️",

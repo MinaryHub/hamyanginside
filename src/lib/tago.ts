@@ -125,13 +125,14 @@ function num(v: unknown): number | null {
 export interface TagoRouteSummary {
   id: string;
   name: string;
-  category: "city" | "village" | "express" | "airport";
+  category: "city" | "village" | "intercity" | "express" | "airport";
 }
 
 function classifyTagoRoute(tp?: string, name?: string): TagoRouteSummary["category"] {
   const s = `${tp ?? ""} ${name ?? ""}`;
+  if (/고속/.test(s)) return "express";
+  if (/시외|직행/.test(s)) return "intercity";
   if (/마을|순환/.test(s)) return "village";
-  if (/시외|고속|직행/.test(s)) return "express";
   return "city";
 }
 

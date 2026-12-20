@@ -122,6 +122,7 @@ import { AGRI_KIND_LABEL, type AgriFacility } from "@/lib/agriculture";
 import { HAMYANG_TERMINAL } from "@/lib/mountainSafety";
 import { CHILSEON_RESERVATION_GUIDE, type TourismTrail } from "@/lib/tourism";
 import type { HamyangSeason } from "@/lib/scenery";
+import { getCorridorRoutePath } from "@/lib/hamyangBusCorridors";
 import BuildBadge from "@/components/BuildBadge";
 import {
   ALL_MAP_FILTER_IDS,
@@ -846,7 +847,7 @@ function DashboardInner({
   // 지도에 이미 운행 중인 노선을 눌렀다면 busFleet 스냅샷을 그대로 유지해 위치 점프와 중복 호출을 차단한다.
   // 정류소 카드 등에서 fleet 에 없는 노선을 추적할 때만 단일 노선 API 를 보조 조회한다.
   const busPositions = useSWR<ApiEnvelope<BusPositionsPayload>>(
-    tracked && !fleetHasTracked
+    tracked && !tracked.id.startsWith("corridor:") && !fleetHasTracked
       ? `/api/bus-positions?routeId=${tracked.id}&routeName=${encodeURIComponent(tracked.name)}`
       : null,
     swrFetcher,
@@ -1551,7 +1552,9 @@ function DashboardInner({
     for (const r of active) {
       if (r.routeId && !catalog?.[r.routeId]?.length) ids.add(r.routeId);
     }
-    if (tracked?.id && !catalog?.[tracked.id]?.length) ids.add(tracked.id);
+    if (tracked?.id && !tracked.id.startsWith("corridor:") && !catalog?.[tracked.id]?.length) {
+      ids.add(tracked.id);
+    }
     return [...ids].sort().slice(0, 120).join(",");
   }, [staticPathsReady, staticBusRoutePaths.data, tracked, effectiveBusRoutes]);
 
@@ -1606,10 +1609,11 @@ function DashboardInner({
     () => (showMedicalLayer ? (emergency.data?.data.rooms ?? NO_EMERGENCY) : NO_EMERGENCY),
     [showMedicalLayer, emergency.data],
   );
-  const trackedRoutePath = useMemo(
-    () => (tracked ? (mergedBusPaths[tracked.id] ?? null) : null),
-    [tracked, mergedBusPaths],
-  );
+  const trackedRoutePath = useMemo(() => {
+    if (!tracked) return null;
+    if (tracked.id.startsWith("corridor:")) return getCorridorRoutePath(tracked.id);
+    return mergedBusPaths[tracked.id] ?? null;
+  }, [tracked, mergedBusPaths]);
 
   const showEvLayer = mode === "transit" || (is3d && effectiveLayers.ev);
   const evMarkers = useMemo(
@@ -2740,7 +2744,9 @@ function DashboardInner({
               className="glass press pop-in pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-full)] px-3.5 text-[length:var(--text-xs)] font-extrabold"
             >
               <Icon name="bus" size={15} className="text-[var(--brand)]" />
-              <span>{tracked.name}번 경로 표시 중</span>
+              <span>
+                {/^\d/.test(tracked.name) ? `${tracked.name}번` : tracked.name} 경로 표시 중
+              </span>
               <span className="text-[var(--text-faint)]">✕</span>
             </button>
           )}

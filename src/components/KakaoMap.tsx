@@ -494,7 +494,7 @@ export default function KakaoMap({
         ov: kakao.maps.CustomOverlay;
         routeId: string;
         routeName: string;
-        category?: "city" | "village" | "express" | "airport";
+        category?: "city" | "village" | "intercity" | "express" | "airport";
         /** 이번 구간의 출발점 — 새 관측이 왔을 때 화면에 있던 자리 */
         from: { lat: number; lng: number };
         /** 지연 보정 목표 위치 */

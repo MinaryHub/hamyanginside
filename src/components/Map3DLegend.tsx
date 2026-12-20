@@ -50,12 +50,12 @@ export default function Map3DLegend({
   if (layers.transit) {
     sections.push({
       key: "transit",
-      title: "대중교통",
+      title: "대중교통 (3D 버스)",
       items: [
-        { color: "#0284c7", label: "시내", shape: "dot" },
-        { color: "#0d9488", label: "마을", shape: "dot" },
-        { color: "#e11d48", label: "광역", shape: "dot" },
-        { color: "#d97706", label: "공항", shape: "dot" },
+        { color: "#1c7ed6", label: "시내·농어촌", shape: "dot" },
+        { color: "#7c3aed", label: "시외버스", shape: "dot" },
+        { color: "#b91c1c", label: "고속버스", shape: "dot" },
+        { color: "#16a34a", label: "마을", shape: "dot" },
       ],
     });
   }

@@ -28,7 +28,7 @@ import type { TrafficSegment } from "./traffic";
  *    표정속도를 안정화해 폴링 양자화 지터를 완화한다.
  */
 
-export type BusCategory = "city" | "village" | "express" | "airport";
+export type BusCategory = "city" | "village" | "intercity" | "express" | "airport";
 
 export interface BusSpeedSample {
   distM: number;
@@ -41,14 +41,16 @@ export const MAX_BUS_DECEL_MPS2 = 3.2;
 
 /** 함양군 도로 여건(신호·정차 포함)을 반영한 노선 분류별 초기 추정 속도 (m/s) */
 export function defaultBusSpeedMps(category?: BusCategory): number {
-  if (category === "express" || category === "airport") return 10.6; // ~38 km/h
+  if (category === "express" || category === "airport") return 21.5; // 고속 ~77 km/h
+  if (category === "intercity") return 13.5; // 시외 ~49 km/h
   if (category === "village") return 5.4; // ~19.5 km/h
   return 7.0; // 농어촌버스 ~25 km/h
 }
 
 /** 노선 분류별 실제 도로 최대 주행 속도 상한 (m/s) — 어떠한 추격 상황에서도 절대 초과하지 않음 */
 export function maxPhysicalSpeedMps(category?: BusCategory): number {
-  if (category === "express" || category === "airport") return 25.0; // ~90 km/h
+  if (category === "express" || category === "airport") return 28.0; // ~101 km/h
+  if (category === "intercity") return 21.0; // ~75.6 km/h
   if (category === "village") return 11.8; // ~42.5 km/h
   return 16.2; // ~58.3 km/h
 }
@@ -60,7 +62,10 @@ export function maxForwardDistanceM(
 ): number {
   const hasGap = typeof stopGapM === "number" && Number.isFinite(stopGapM) && stopGapM >= 35;
   if (category === "express" || category === "airport") {
-    return hasGap ? Math.max(45, Math.min(2_400, stopGapM * 0.95)) : 650;
+    return hasGap ? Math.max(45, Math.min(2_600, stopGapM * 0.95)) : 750;
+  }
+  if (category === "intercity") {
+    return hasGap ? Math.max(45, Math.min(1_800, stopGapM * 0.95)) : 550;
   }
   if (category === "village") {
     return hasGap ? Math.max(30, Math.min(600, stopGapM * 0.94)) : 280;
