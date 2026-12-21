@@ -1,5 +1,6 @@
 import type { ExpressionSpecification } from "maplibre-gl";
 import type { MoodSpec, ResolvedMood } from "./map3d";
+import { HERITAGE_3D_MONUMENTS } from "./heritage3dMesh";
 
 /**
  * 함양군 사계절 풍광 · 천년숲 상림 3D 수목 · 백두대간 봉우리 · 산안개 연출 엔진.
@@ -549,6 +550,16 @@ export function buildScenicCanopyGeoJSON(
   const bHash = buildBuildingHash(buildings);
   const features: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
 
+  const isNearHeritageMonument = (lng: number, lat: number): boolean => {
+    for (const m of HERITAGE_3D_MONUMENTS) {
+      const clearM = Math.max(72, m.footprintRadiusM + 35);
+      const dx = (lng - m.lng) / LNG_DEG_PER_M;
+      const dy = (lat - m.lat) / LAT_DEG_PER_M;
+      if (dx * dx + dy * dy < clearM * clearM) return true;
+    }
+    return false;
+  };
+
   const pushTree = (
     lat: number,
     lng: number,
@@ -557,6 +568,7 @@ export function buildScenicCanopyGeoJSON(
     baseM: number,
     evergreenProb: number,
   ) => {
+    if (isNearHeritageMonument(lng, lat)) return;
     if (isNearBuilding(bHash, lng, lat, Math.max(15, radiusM + 5))) return;
     const evergreen = rand() < evergreenProb ? 1 : 0;
     const v = Math.floor(rand() * 3) as 0 | 1 | 2;

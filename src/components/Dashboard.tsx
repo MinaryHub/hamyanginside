@@ -2102,6 +2102,22 @@ function DashboardInner({
               revealMap();
             }}
             onFlyToSpot={(spot) => {
+              setLayers3d((cur) =>
+                cur.buildings && cur.jirisanSansam
+                  ? cur
+                  : { ...cur, buildings: true, jirisanSansam: true },
+              );
+              setPinned(null);
+              setSelectedPlaceId(null);
+              setMarker({
+                kind: "landmark",
+                landmark: {
+                  name: spot.name,
+                  desc: `${spot.dong} · 해발 ${spot.eleM}m · ${spot.architecture ?? spot.season}`,
+                  lat: spot.lat,
+                  lng: spot.lng,
+                },
+              });
               setCameraPreset((cur) => ({
                 preset: {
                   id: spot.id,
@@ -2115,16 +2131,7 @@ function DashboardInner({
                 },
                 seq: (cur?.seq ?? 0) + 1,
               }));
-              focusPin({
-                id: spot.id,
-                name: spot.name,
-                category: "CT1",
-                categoryName: `해발 ${spot.eleM}m · ${spot.season}`,
-                address: `경상남도 함양군 ${spot.dong}`,
-                lat: spot.lat,
-                lng: spot.lng,
-                spanM: 500,
-              });
+              revealMap();
             }}
             onFocusChilseon={() =>
               focusPin({

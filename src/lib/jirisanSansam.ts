@@ -744,65 +744,8 @@ export function buildHamyangLandmarks3DGeoJSON(
     });
   };
 
-  // 1) 지리산제일문 (오도재 773m) — 전통 한옥 성문 다중 파츠
-  const gateLat = 35.444514;
-  const gateLng = 127.700303;
-  const gateHead = 12;
-  const gateMeta = {
-    landmarkId: "landmark-jirisan-gate",
-    name: "지리산제일문 (오도재 773m)",
-    desc: "함양읍에서 지안재·오도재를 넘어 지리산으로 진입하는 상징 한옥 성문",
-    lat: gateLat,
-    lng: gateLng,
-  };
-  const stoneColor = mood === "night" ? "#64748b" : "#94a3b8";
-  const timberColor = mood === "night" ? "#92400e" : "#9a3412";
-  const roofDark = mood === "night" ? "#1e293b" : "#27272a";
-  const goldTrim = "#f59e0b";
-
-  // 좌·우 성곽 석축
-  pushBox({ ...gateMeta, color: stoneColor }, gateLat, gateLng, gateHead, 13, 10.5, 0, 9.0, 0, -13.5);
-  pushBox({ ...gateMeta, color: stoneColor }, gateLat, gateLng, gateHead, 13, 10.5, 0, 9.0, 0, 13.5);
-  // 중앙 상부 석조 아치 들보
-  pushBox({ ...gateMeta, color: "#cbd5e1" }, gateLat, gateLng, gateHead, 11.5, 22, 6.8, 9.0);
-  // 목조 누각
-  pushBox({ ...gateMeta, color: timberColor }, gateLat, gateLng, gateHead, 10.5, 26, 9.0, 14.5);
-  // 금빛 현판('지리산제일문')
-  pushBox({ ...gateMeta, color: goldTrim }, gateLat, gateLng, gateHead, 1.8, 9.5, 11.2, 13.6, 5.4, 0);
-  pushBox({ ...gateMeta, color: goldTrim }, gateLat, gateLng, gateHead, 1.8, 9.5, 11.2, 13.6, -5.4, 0);
-  // 3단 곡선 기와지붕 & 용마루
-  pushBox({ ...gateMeta, color: roofDark }, gateLat, gateLng, gateHead, 16.5, 36, 14.5, 16.8);
-  pushBox({ ...gateMeta, color: "#3f3f46" }, gateLat, gateLng, gateHead, 12.2, 30, 16.8, 19.0);
-  pushBox({ ...gateMeta, color: "#52525b" }, gateLat, gateLng, gateHead, 7.2, 23, 19.0, 20.5);
-  pushBox({ ...gateMeta, color: goldTrim }, gateLat, gateLng, gateHead, 2.2, 25, 20.5, 21.4);
-
-  // 2) 대봉산 산삼주제관 & 모노레일 승강장 + 교각 14기
-  const stLat = 35.603682;
-  const stLng = 127.695533;
-  const stMeta = {
-    landmarkId: "landmark-daebong-station",
-    name: "대봉산 산삼주제관 · 모노레일 승강장",
-    desc: "국내 최장급 3.93km 대봉산 산악 모노레일 하부 승강장 · 산삼휴양밸리",
-    lat: stLat,
-    lng: stLng,
-  };
-  pushBox({ ...stMeta, color: "#d6d3d1" }, stLat, stLng, -38, 28, 18, 0, 2.6);
-  pushBox({ ...stMeta, color: "#92400e" }, stLat, stLng, -38, 22, 13, 2.6, 8.8);
-  pushBox({ ...stMeta, color: "#38bdf8" }, stLat, stLng, -38, 22.8, 3.2, 5.0, 7.6, 0, 6.2);
-  pushBox({ ...stMeta, color: "#0f766e" }, stLat, stLng, -38, 26, 16.5, 8.8, 10.6);
-  pushBox({ ...stMeta, color: "#dc2626" }, stLat, stLng, -38, 8, 5, 10.6, 12.2, 5, 0);
-
-  // 전망대 상부 승강장
-  const topMeta = {
-    landmarkId: "landmark-daebong-summit",
-    name: "대봉산 전망대 (상부 승강장)",
-    desc: "천왕봉·지리산 능선과 함양 산양삼 특구를 조망하는 정상 데크",
-    lat: 35.5956,
-    lng: 127.6908,
-  };
-  pushBox({ ...topMeta, color: "#78716c" }, 35.5956, 127.6908, -18, 18, 14, 0, 2.8);
-  pushBox({ ...topMeta, color: "#b45309" }, 35.5956, 127.6908, -18, 13, 10, 2.8, 7.6);
-  pushBox({ ...topMeta, color: "#f59e0b" }, 35.5956, 127.6908, -18, 16, 12.5, 7.6, 9.0);
+  // 지리산제일문·대봉산 산삼주제관·대봉산 전망대는 정밀 WebGL 3D 모델(heritage3dMesh.ts)에서 렌더된다.
+  // 여기서는 대봉산 모노레일 고가 교각 14기와 상림 함양산삼축제광장 산삼 조형물만 유지한다.
 
   // 14 elevated monorail concrete piers along loop
   for (let i = 0; i < 14; i++) {
@@ -887,30 +830,6 @@ export function buildHamyangLandmarks3DGeoJSON(
       {
         type: "Feature",
         properties: {
-          landmarkId: "landmark-jirisan-gate",
-          label: "지리산제일문 · 오도재 773m",
-          name: gateMeta.name,
-          desc: gateMeta.desc,
-          lat: gateLat,
-          lng: gateLng,
-        },
-        geometry: { type: "Point", coordinates: [gateLng, gateLat] },
-      },
-      {
-        type: "Feature",
-        properties: {
-          landmarkId: "landmark-daebong-station",
-          label: "대봉산 산삼모노레일 · 주제관",
-          name: stMeta.name,
-          desc: stMeta.desc,
-          lat: stLat,
-          lng: stLng,
-        },
-        geometry: { type: "Point", coordinates: [stLng, stLat] },
-      },
-      {
-        type: "Feature",
-        properties: {
           landmarkId: "landmark-sangnim-sansam",
           label: "상림 함양산삼축제광장",
           name: sgMeta.name,
@@ -919,18 +838,6 @@ export function buildHamyangLandmarks3DGeoJSON(
           lng: sgLng,
         },
         geometry: { type: "Point", coordinates: [sgLng, sgLat] },
-      },
-      {
-        type: "Feature",
-        properties: {
-          landmarkId: "landmark-jianjae",
-          label: "지안재 12굽이 전망대",
-          name: "지안재 12굽이 전망대",
-          desc: "한국의 아름다운 길 100선 S자 굽이길 · 일출·야간 빛궤적 명소",
-          lat: 35.472859,
-          lng: 127.702671,
-        },
-        geometry: { type: "Point", coordinates: [127.702671, 35.472859] },
       },
     ],
   };

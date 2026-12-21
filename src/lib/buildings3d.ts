@@ -248,6 +248,24 @@ function isHeritageBuilding(lat: number, lng: number, heightM: number): boolean 
   return false;
 }
 
+/** 정밀 3D 건축 모델이 직접 그려지는 구역 — 일반 Overture 박스와의 Z-파이팅 방지 */
+const HERITAGE_EXCLUSION_ZONES: readonly [number, number, number][] = [
+  [35.548977, 127.783512, 48], // 남계서원
+  [35.444514, 127.700303, 72], // 오도재 지리산제일문
+  [35.629244, 127.812889, 36], // 안의 광풍루
+  [35.56465, 127.76553, 46], // 개평한옥마을 일두 고택 중심
+  [35.527705, 127.717528, 38], // 상림공원 함화루·사운정 중심
+];
+
+function isInsideHeritageExclusion(lat: number, lng: number): boolean {
+  for (const [zLat, zLng, radiusM] of HERITAGE_EXCLUSION_ZONES) {
+    const dx = (lng - zLng) * METERS_PER_LNG;
+    const dy = (lat - zLat) * METERS_PER_LAT;
+    if (dx * dx + dy * dy <= radiusM * radiusM) return true;
+  }
+  return false;
+}
+
 export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuildings3D {
   const [ox, oy] = payload.origin;
   const invScale = 1 / payload.scale;
@@ -284,6 +302,7 @@ export function decodeBuildings3D(payload: CompactBuildingsPayload): DecodedBuil
     }
     const cLng = sumLng / vCount;
     const cLat = sumLat / vCount;
+    if (isInsideHeritageExclusion(cLat, cLng)) continue;
     const hr = isHeritageBuilding(cLat, cLng, h) ? 1 : 0;
 
     const perim = Math.round(computePolygonPerimeterM(ring));

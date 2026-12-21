@@ -24,6 +24,7 @@ export interface HeritageSpot {
   lng: number;
   eleM: number;
   season: string;
+  architecture?: string;
   zoom: number;
   pitch: number;
   bearing: number;
@@ -39,9 +40,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.717528,
     eleM: 185,
     season: "연꽃(7~8월) · 꽃무릇(9월) · 단풍(10~11월)",
-    zoom: 15.2,
-    pitch: 56,
-    bearing: -22,
+    architecture: "함화루 2층 누각 · 사운정 팔각정 · 연꽃지 · 무지개 목교",
+    zoom: 17.7,
+    pitch: 60,
+    bearing: -24,
   },
   {
     id: "spot-namgye",
@@ -52,9 +54,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.783512,
     eleM: 210,
     season: "유네스코 세계유산 · 연중 탐방",
-    zoom: 15.4,
-    pitch: 54,
-    bearing: -12,
+    architecture: "홍살문 · 풍영루 · 동·서재 · 애련지 · 명성당 · 사당 (4단 전학후묘)",
+    zoom: 17.7,
+    pitch: 60,
+    bearing: -16,
   },
   {
     id: "spot-gaepyeong",
@@ -65,9 +68,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.76553,
     eleM: 230,
     season: "일두 정여창 고택 · 봄/가을 골목 산책",
-    zoom: 15.4,
-    pitch: 54,
-    bearing: -18,
+    architecture: "일두 정여창 고택 · 솟을대문 · 사랑채 누마루 · ㄷ자 안채 · 돌담길",
+    zoom: 17.7,
+    pitch: 59,
+    bearing: -20,
   },
   {
     id: "spot-geoyeonjeong",
@@ -78,9 +82,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.737277,
     eleM: 330,
     season: "명승 제86호 · 선비문화탐방로 1구간 기점",
-    zoom: 15.0,
-    pitch: 56,
-    bearing: 16,
+    architecture: "화강암 반석 · 곡선 무지개다리 · 겹처마 팔작 거연정 · 군자정",
+    zoom: 18.2,
+    pitch: 62,
+    bearing: 22,
   },
   {
     id: "spot-nongwoljeong",
@@ -91,9 +96,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.784104,
     eleM: 280,
     season: "화림동 팔담팔정 · 여름 계곡 피서",
-    zoom: 14.8,
-    pitch: 54,
-    bearing: 18,
+    architecture: "월연암 너럭바위 · 달담소 · 팔작 농월정 · 동호정",
+    zoom: 18.1,
+    pitch: 61,
+    bearing: -28,
   },
   {
     id: "spot-gwangpungnu",
@@ -104,9 +110,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.812889,
     eleM: 245,
     season: "조선 누각 · 선비문화탐방로 2구간 종점",
-    zoom: 15.2,
-    pitch: 54,
-    bearing: 10,
+    architecture: "정면 5칸 2층 누각 · 18주 붉은 기둥 · 단청 팔작지붕 · 돌다리",
+    zoom: 18.1,
+    pitch: 61,
+    bearing: -18,
   },
   {
     id: "spot-yongchu",
@@ -117,9 +124,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.763939,
     eleM: 520,
     season: "국가 명승 · 심진동 기백산 계곡 · 자연휴양림",
-    zoom: 14.5,
-    pitch: 58,
-    bearing: 24,
+    architecture: "15m 기암절벽 · 2단 용추폭포 · 에메랄드 소 · 용추사 일주문",
+    zoom: 18.0,
+    pitch: 62,
+    bearing: 16,
   },
   {
     id: "spot-chilseon",
@@ -130,9 +138,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.696191,
     eleM: 510,
     season: "5~6월·9~10월 탐방예약제 (수·목 제외, 1일 60명)",
-    zoom: 14.2,
-    pitch: 58,
-    bearing: -25,
+    architecture: "칠선계곡 출렁다리 · 계류 폭포 · 추성 탐방안내소",
+    zoom: 17.9,
+    pitch: 61,
+    bearing: -24,
   },
   {
     id: "spot-daebongsan",
@@ -143,9 +152,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.695533,
     eleM: 720,
     season: "병곡·서하 능선 · 산악 모노레일 · 짚라인 · 치유숲",
-    zoom: 14.2,
-    pitch: 58,
-    bearing: 24,
+    architecture: "산삼주제관 루버 캐노피 · 짚라인 타워 · 정상 360° 스카이워크",
+    zoom: 17.8,
+    pitch: 60,
+    bearing: 28,
   },
   {
     id: "spot-odojae",
@@ -156,9 +166,10 @@ export const HAMYANG_HERITAGE_SPOTS: readonly HeritageSpot[] = [
     lng: 127.700303,
     eleM: 773,
     season: "한국의 아름다운 길 100선 · 지리산제일문 조망",
-    zoom: 14.4,
-    pitch: 58,
-    bearing: -30,
+    architecture: "관통 홍예문 석성 · 여장 성가퀴 · 5칸 단청 누각 · 지안재 전망대",
+    zoom: 18.1,
+    pitch: 62,
+    bearing: -26,
   },
 ];
 

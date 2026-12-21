@@ -290,6 +290,9 @@ export default function TourismPanel({
 
       {/* 3. 함양 8경 · 선비문화 3D 투어 */}
       <Section title={`함양 8경 · 선비문화 3D 투어 (${HAMYANG_HERITAGE_SPOTS.length}곳)`}>
+        <p className="mb-2 text-[11.5px] text-[var(--text-muted)]">
+          명소를 선택하면 정밀 3D 건축·경관 모델로 가까이 이동합니다. (낮·노을·야경 조명 반응)
+        </p>
         <div className="mb-2.5 flex flex-wrap gap-1.5">
           {(
             [
@@ -332,6 +335,11 @@ export default function TourismPanel({
                       {spot.dong} · {spot.eleM}m
                     </span>
                   </div>
+                  {spot.architecture && (
+                    <p className="mt-0.5 truncate text-[10.5px] font-semibold text-[var(--brand)]">
+                      {spot.architecture}
+                    </p>
+                  )}
                   <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
                     {spot.season}
                   </p>

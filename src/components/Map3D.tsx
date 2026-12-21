@@ -108,6 +108,8 @@ import {
   buildSansamZonesGeoJSON,
   sansamSeasonPalette,
 } from "@/lib/jirisanSansam";
+import { Heritage3DLayer } from "@/lib/heritage3dLayer";
+import { buildHeritage3DLabelsGeoJSON } from "@/lib/heritage3dMesh";
 import {
   buildTrafficSpeedGrid,
   computeCalibratedBusPos,
@@ -590,6 +592,7 @@ const LAYER_ALIAS: Record<string, string> = {
   "sansam-landmarks-labels": "sansam-landmarks-3d",
   "sansam-zones-labels": "sansam-zones-pts",
   "sansam-monorail-labels": "sansam-monorail-3d",
+  "heritage-3d-labels": "heritage-3d-markers",
 };
 
 /**
@@ -1006,6 +1009,7 @@ export default function Map3D(props: Map3DProps) {
   // DOM 마커 참조 (내 위치, 랜드마크, 응급실) — 버스는 WebGL 3D 입체 모델로 렌더
   const meMarkerRef = useRef<MlMarker | null>(null);
   const landmarkMarkersRef = useRef<MlMarker[]>([]);
+  const heritage3dLayerRef = useRef<Heritage3DLayer | null>(null);
   const emergencyMarkersRef = useRef<MlMarker[]>([]);
   const busMarksRef = useRef(
     new Map<
@@ -1477,6 +1481,10 @@ export default function Map3D(props: Map3DProps) {
           map.addSource("sansam-monorail-labels-src", {
             type: "geojson",
             data: emptyFC(),
+          });
+          map.addSource("heritage-3d-pts-src", {
+            type: "geojson",
+            data: buildHeritage3DLabelsGeoJSON(),
           });
           map.addSource("hamyang-mask-src", { type: "geojson", data: buildMaskGeoJSON() });
           map.addSource("hamyang-border-src", { type: "geojson", data: buildCityBorderGeoJSON() });
@@ -2133,6 +2141,21 @@ export default function Map3D(props: Map3DProps) {
               "fill-extrusion-opacity": 0.99,
             },
           });
+
+          // 정밀 WebGL 3D 함양 8경 · 선비문화 건축·경관 CustomLayer
+          const initHeritageVis =
+            latestRef.current.activeLayers.buildings ||
+            latestRef.current.activeLayers.jirisanSansam;
+          const heritageLayer = new Heritage3DLayer({
+            visible: initHeritageVis,
+            mood: initMood,
+            season: initSeason,
+            sunAzimuthDeg: initCelestial.activeAzimuthDeg,
+            sunAltitudeDeg: initCelestial.activeAltitudeDeg,
+            terrainEnabled: latestRef.current.activeLayers.terrain && initSpec.terrain,
+          });
+          heritage3dLayerRef.current = heritageLayer;
+          map.addLayer(heritageLayer);
           map.addLayer({
             id: "sansam-zones-pts",
             type: "circle",
@@ -2237,6 +2260,47 @@ export default function Map3D(props: Map3DProps) {
               "text-color": "#78350f",
               "text-halo-color": "#fef3c7",
               "text-halo-width": 2.2,
+            },
+          });
+          map.addLayer({
+            id: "heritage-3d-markers",
+            type: "circle",
+            source: "heritage-3d-pts-src",
+            minzoom: 11.5,
+            maxzoom: 16.2,
+            layout: {
+              visibility: initHeritageVis ? "visible" : "none",
+            },
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 11.5, 4.5, 15.0, 6.5],
+              "circle-color": "#b45309",
+              "circle-stroke-color": "#fffbeb",
+              "circle-stroke-width": 1.8,
+              "circle-opacity": ["interpolate", ["linear"], ["zoom"], 15.4, 0.92, 16.15, 0],
+              "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 15.4, 0.95, 16.15, 0],
+            },
+          });
+          map.addLayer({
+            id: "heritage-3d-labels",
+            type: "symbol",
+            source: "heritage-3d-pts-src",
+            minzoom: 12.2,
+            maxzoom: 16.8,
+            layout: {
+              visibility: initHeritageVis ? "visible" : "none",
+              "text-field": ["get", "name"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 12.2, 10.5, 16.2, 12.5],
+              "text-offset": [0, -1.8],
+              "text-anchor": "bottom",
+              "text-allow-overlap": false,
+              "text-padding": 5,
+            },
+            paint: {
+              "text-color": initMood === "night" || initMood === "twin" ? "#fde68a" : "#78350f",
+              "text-halo-color": initMood === "night" || initMood === "twin" ? "rgba(15,23,42,0.9)" : "rgba(255,251,235,0.96)",
+              "text-halo-width": 2.2,
+              "text-opacity": ["interpolate", ["linear"], ["zoom"], 15.8, 0.94, 16.7, 0],
             },
           });
           map.addLayer({
@@ -3270,6 +3334,8 @@ export default function Map3D(props: Map3DProps) {
             "currency-clusters",
             "sansam-monorail-3d",
             "sansam-landmarks-3d",
+            "heritage-3d-markers",
+            "heritage-3d-labels",
             "sansam-zones-pts",
             "factories-points",
             "factories-clusters",
@@ -3458,6 +3524,14 @@ export default function Map3D(props: Map3DProps) {
                 title: String(propsObj.name ?? "함양 상징 랜드마크"),
                 subtitle: propsObj.desc ? String(propsObj.desc) : "클릭해 상세 안내 보기",
                 accent: "#b45309",
+              });
+            } else if (lid === "heritage-3d-markers") {
+              setHoverTip({
+                x,
+                y,
+                title: String(propsObj.name ?? "함양 8경 · 선비문화 유산"),
+                subtitle: propsObj.subtitle ? String(propsObj.subtitle) : "정밀 3D 건축·경관 모델 · 클릭해 상세 보기",
+                accent: "#9a3412",
               });
             } else if (lid === "sansam-zones-pts") {
               const farms = Number(propsObj.farms ?? 0);
@@ -3713,6 +3787,7 @@ export default function Map3D(props: Map3DProps) {
             if (
               lid === "sansam-monorail-3d" ||
               lid === "sansam-landmarks-3d" ||
+              lid === "heritage-3d-markers" ||
               lid === "sansam-zones-pts"
             ) {
               const lat = Number(propsObj.lat ?? e.lngLat.lat);
@@ -3917,6 +3992,7 @@ export default function Map3D(props: Map3DProps) {
       for (const m of landmarkMarkersRef.current) m.remove();
       for (const m of emergencyMarkersRef.current) m.remove();
       busMarks.clear();
+      heritage3dLayerRef.current = null;
       map?.remove();
       mapRef.current = null;
       setMapInstance(null);
@@ -4479,6 +4555,36 @@ export default function Map3D(props: Map3DProps) {
         );
       }
     }
+
+    // 3-4) 정밀 WebGL 3D 함양 8경 · 선비문화 건축·경관 CustomLayer & 마커·라벨 동기화
+    const heritageVis = p.activeLayers.buildings || p.activeLayers.jirisanSansam;
+    const heritageLayerVis = heritageVis ? "visible" : "none";
+    if (map.getLayer("heritage-3d-markers")) {
+      map.setLayoutProperty("heritage-3d-markers", "visibility", heritageLayerVis);
+    }
+    if (map.getLayer("heritage-3d-labels")) {
+      map.setLayoutProperty("heritage-3d-labels", "visibility", heritageLayerVis);
+      map.setPaintProperty(
+        "heritage-3d-labels",
+        "text-color",
+        moodSpec.id === "night" || moodSpec.id === "twin" ? "#fde68a" : "#78350f",
+      );
+      map.setPaintProperty(
+        "heritage-3d-labels",
+        "text-halo-color",
+        moodSpec.id === "night" || moodSpec.id === "twin"
+          ? "rgba(15,23,42,0.9)"
+          : "rgba(255,251,235,0.96)",
+      );
+    }
+    heritage3dLayerRef.current?.setConfig({
+      visible: heritageVis,
+      mood: moodSpec.id,
+      season: resolvedSeason,
+      sunAzimuthDeg: celestial.activeAzimuthDeg,
+      sunAltitudeDeg: celestial.activeAltitudeDeg,
+      terrainEnabled: terrainOn,
+    });
 
     // 4) 산악 3D 지형(Terrain) & 음영(Hillshade)
     // 지리산·덕유산·백운산 능선을 입체적으로 조각하되 건물 여유고(+4.2m)와 균형을 맞추는 1.15 배율
@@ -5953,6 +6059,12 @@ export default function Map3D(props: Map3DProps) {
       padding: viewPadding(),
       duration: 1050,
       essential: true,
+    });
+    map.once("moveend", () => {
+      const c = map.getCenter();
+      const lv = zoomToKakaoLevel(map.getZoom());
+      ownViewRef.current = { lat: c.lat, lng: c.lng, level: lv };
+      latestRef.current.onViewFitted({ lat: c.lat, lng: c.lng }, lv);
     });
   }, [cameraPreset]);
 
