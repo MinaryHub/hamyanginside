@@ -42,11 +42,7 @@ const NO_CONTENT = { status: 204, headers: { "Cache-Control": "no-store" } } as 
 
 export async function GET() {
   const value = await getVisitorCount();
-  const headers =
-    value.source === "db"
-      ? { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" }
-      : { "Cache-Control": "no-store" };
-  return Response.json(value, { headers });
+  return Response.json(value, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {
@@ -83,7 +79,10 @@ export async function POST(req: Request) {
 
   const mode = clamp(body.mode, 20);
   const throttleKey = `${visitorId}|${path}|${mode ?? ""}`;
-  if (recentVisits.get(throttleKey)) return new Response(null, NO_CONTENT);
+  if (recentVisits.get(throttleKey)) {
+    const current = await getVisitorCount();
+    return Response.json(current, { status: 200, headers: { "Cache-Control": "no-store" } });
+  }
   recentVisits.set(throttleKey, 1);
 
   // 리퍼러는 호스트만 남긴다. 리버스 프록시 뒤에서도 자기 도메인을 정확히 제외한다.

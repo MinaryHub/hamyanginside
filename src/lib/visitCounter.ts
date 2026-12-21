@@ -27,7 +27,7 @@ export interface VisitRecordInput {
 }
 
 const TOTAL_BASELINE = Math.max(0, Number(process.env.VISIT_TOTAL_BASELINE ?? 0) || 0);
-const COUNT_TTL_MS = 60_000;
+const COUNT_TTL_MS = 15_000;
 const MAX_STORED_IDS = 10_000;
 const STORE_PATH = path.join(os.tmpdir(), "hamyanginside-visits.json");
 

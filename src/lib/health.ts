@@ -15,6 +15,8 @@ import { fetchHamyangShelters } from "./shelters";
 import { fetchHamyangLibraries } from "./libraries";
 import { fetchLocalCurrency } from "./localCurrency";
 import { fetchWithSharedCache } from "./sharedCache";
+import { ensureSchema, hasDb } from "./db";
+import { getVisitorCount } from "./visitCounter";
 
 /**
  * 각 외부 API 를 실제로 1회씩 호출해 키 상태를 진단한다.
@@ -656,7 +658,38 @@ const SPECS: Spec[] = [
     howTo:
       "data.go.kr → 국토교통부_(TAGO)_버스도착정보·정류소정보·노선정보 활용신청 (cityCode=38380, 키 없을 때 Overture 정류소 위치 폴백)",
   },
+  {
+    id: "database",
+    label: "방문 통계 · 공유 캐시 DB (Neon Postgres)",
+    envVars: ["DATABASE_URL", "POSTGRES_URL"],
+    isConfigured: () => hasDb(),
+    howTo:
+      "Vercel 프로젝트 → Storage → Neon Postgres 연결(DATABASE_URL 자동 등록) 후 재배포. 미연결 시 서버리스 재시작마다 방문자 수가 초기화됩니다.",
+  },
 ];
+
+async function checkDatabase(): Promise<Partial<HealthCheck>> {
+  if (!hasDb()) {
+    return {
+      status: "fallback",
+      fallback: "임시 메모리(/tmp)",
+      detail: "DATABASE_URL 미설정 — 서버리스 환경에서는 방문자 수가 재시작마다 0으로 초기화됩니다",
+    };
+  }
+  const [count, latencyMs, err] = await timed(async () => {
+    await ensureSchema();
+    return getVisitorCount({ bypassCache: true });
+  });
+  if (err || !count) {
+    const msg = err instanceof Error ? err.message : String(err ?? "알 수 없는 오류");
+    return { status: "error", latencyMs, detail: `DB 접속 실패: ${msg}` };
+  }
+  return {
+    status: "live",
+    latencyMs,
+    detail: `정상 · Neon Postgres (오늘 ${count.today.toLocaleString("ko-KR")} · 누적 ${count.total.toLocaleString("ko-KR")})`,
+  };
+}
 
 export function resolvePublicOrigin(headersLike: Headers, fallbackUrl?: string): string {
   const configured = process.env.PUBLIC_URL;
@@ -716,6 +749,7 @@ async function executeHealthChecks(origin: string): Promise<HealthReport> {
       naver,
       its,
       tagoTransit,
+      database,
     ] = await Promise.all([
       checkKakaoJs(origin),
       checkMapTiles(),
@@ -733,6 +767,7 @@ async function executeHealthChecks(origin: string): Promise<HealthReport> {
       checkNaver(),
       checkIts(),
       checkTagoTransit(),
+      checkDatabase(),
     ]);
 
     const results: Record<string, Partial<HealthCheck>> = {
@@ -752,6 +787,7 @@ async function executeHealthChecks(origin: string): Promise<HealthReport> {
       naver,
       its,
       "tago-transit": tagoTransit,
+      database,
     };
 
     const checks: HealthCheck[] = SPECS.map((spec) => ({

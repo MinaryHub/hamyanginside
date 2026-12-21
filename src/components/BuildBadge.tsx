@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * 화면 맨 아래 가운데의 아주 작은 표시 — 빌드 버전과 그 오른쪽의 방문자 수.
@@ -41,14 +41,19 @@ export default function BuildBadge({
   initialCount?: VisitorCount;
 }) {
   const [count, setCount] = useState<VisitorCount>(initialCount);
+  const lastPostAtRef = useRef(0);
+  const hasInitial = initialCount != null;
 
   useEffect(() => {
     let alive = true;
     const load = () => {
-      fetch("/api/visit")
+      const reqAt = Date.now();
+      fetch("/api/visit", { cache: "no-store" })
         .then((r) => (r.ok ? (r.json() as Promise<VisitorCount>) : null))
         .then((v) => {
-          if (alive && v && typeof v.total === "number") setCount(v);
+          if (!alive || !v || typeof v.total !== "number" || typeof v.today !== "number") return;
+          if (reqAt < lastPostAtRef.current) return;
+          setCount((cur) => (cur && v.total < cur.total ? cur : v));
         })
         .catch(() => {
           /* 숫자 하나 못 받았다고 화면이 흔들릴 이유는 없다 */
@@ -57,18 +62,22 @@ export default function BuildBadge({
     const onVisit = (e: Event) => {
       const detail = (e as CustomEvent<VisitorCount>).detail;
       if (alive && detail && typeof detail.total === "number" && typeof detail.today === "number") {
-        setCount(detail);
+        lastPostAtRef.current = Date.now();
+        setCount((cur) => ({
+          today: Math.max(0, detail.today),
+          total: Math.max(cur?.total ?? 0, detail.total),
+        }));
       }
     };
     window.addEventListener("hamyang:visit-count", onVisit);
-    load();
+    if (!hasInitial) load();
     const t = window.setInterval(load, REFRESH_MS);
     return () => {
       alive = false;
       window.removeEventListener("hamyang:visit-count", onVisit);
       window.clearInterval(t);
     };
-  }, []);
+  }, [hasInitial]);
 
   const built = builtLabel(BUILT_AT);
 
