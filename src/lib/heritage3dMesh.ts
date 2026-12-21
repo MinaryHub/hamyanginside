@@ -1314,63 +1314,125 @@ class MeshBuilder {
     this.popTransform();
   }
 
-  /** 한국 적송(굽은 붉은 수피 줄기 + 층층 구름 솔잎 패드) */
+  /** 한국 적송(굽은 3단 붉은 수피 줄기 + 확산 가지 + 7겹 유기적 구름 솔잎 패드) */
   addPineTree(cx: number, cy: number, zBase: number, height: number, seed = 1): void {
     const rng = seeded(seed);
-    const leanX = (rng() - 0.5) * height * 0.22;
-    const leanY = (rng() - 0.5) * height * 0.22;
-    const mid: Vec3 = [cx + leanX * 0.55, cy + leanY * 0.55, zBase + height * 0.48];
-    const top: Vec3 = [cx + leanX, cy + leanY, zBase + height * 0.84];
-    this.addBeam([cx, cy, zBase - 2.0], mid, height * 0.042, PAL.pineBark, 0, 5);
-    this.addBeam(mid, top, height * 0.032, PAL.pineBark, 0, 5);
+    const leanX = (rng() - 0.5) * height * 0.24;
+    const leanY = (rng() - 0.5) * height * 0.24;
+    const p1: Vec3 = [cx + leanX * 0.35, cy - leanY * 0.18, zBase + height * 0.3];
+    const p2: Vec3 = [cx + leanX * 0.72, cy + leanY * 0.52, zBase + height * 0.58];
+    const top: Vec3 = [cx + leanX, cy + leanY * 0.85, zBase + height * 0.82];
+    this.addBeam([cx, cy, zBase - 2.0], p1, height * 0.048, PAL.pineBark, 0, 6);
+    this.addBeam(p1, p2, height * 0.036, PAL.pineBark, 0, 6);
+    this.addBeam(p2, top, height * 0.026, PAL.pineBark, 0, 5);
 
-    const pads = 4;
+    const pads = 7;
     for (let i = 0; i < pads; i++) {
-      const ang = rng() * Math.PI * 2;
-      const dist = i === pads - 1 ? 0.1 : height * (0.16 + rng() * 0.14);
-      const px = top[0] + Math.cos(ang) * dist;
-      const py = top[1] + Math.sin(ang) * dist;
-      const pz = zBase + height * (0.62 + (i / pads) * 0.32);
-      const r = height * (0.28 - i * 0.03);
-      if (i < pads - 1) {
-        this.addBeam(mid, [px, py, pz], height * 0.02, PAL.pineBark, 0, 4);
+      const ang = (i / (pads - 1)) * Math.PI * 2 + rng() * 0.5;
+      const isCrown = i === pads - 1;
+      const dist = isCrown ? height * 0.03 : height * (0.17 + rng() * 0.15);
+      const px = (isCrown ? top[0] : p2[0]) + Math.cos(ang) * dist;
+      const py = (isCrown ? top[1] : p2[1]) + Math.sin(ang) * dist;
+      const pz = zBase + height * (isCrown ? 0.94 : 0.56 + (i / pads) * 0.34);
+      const r = height * (isCrown ? 0.22 : 0.23 - (i % 3) * 0.025);
+      if (!isCrown) {
+        this.addBeam(i < 3 ? p2 : top, [px, py, pz - r * 0.16], height * 0.017, PAL.pineBark, 0, 4);
       }
-      this.addFoliagePad(px, py, pz, r, r * 0.86, r * 0.34, i % 2 === 0 ? PAL.pineLeaf : PAL.pineLeafLight);
-    }
-  }
-
-  /** 활엽수(천년숲 상림 느티나무·단풍나무 — 계절 틴트 반응) */
-  addBroadleafTree(cx: number, cy: number, zBase: number, height: number, seed = 1): void {
-    const rng = seeded(seed);
-    this.addCylinder(cx, cy, zBase - 2.0, height * 0.045, height * 0.03, height * 0.58 + 2.0, 5, PAL.timberDark, 0);
-    const cz = zBase + height * 0.66;
-    const r = height * 0.32;
-    this.addFoliagePad(cx, cy, cz, r, r * 0.92, r * 0.72, PAL.broadLeaf);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + rng();
       this.addFoliagePad(
-        cx + Math.cos(a) * r * 0.45,
-        cy + Math.sin(a) * r * 0.45,
-        cz + (rng() - 0.3) * r * 0.4,
-        r * 0.65,
-        r * 0.6,
-        r * 0.55,
-        i % 2 === 0 ? PAL.broadLeafAlt : PAL.broadLeaf,
+        px,
+        py,
+        pz,
+        r,
+        r * (0.86 + rng() * 0.18),
+        r * 0.34,
+        i % 2 === 0 ? PAL.pineLeaf : PAL.pineLeafLight,
+        seed + i * 7,
       );
     }
   }
 
-  private addFoliagePad(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, color: string): void {
-    const segs = 7;
-    const topP: Vec3 = [cx, cy, cz + rz];
-    const botP: Vec3 = [cx, cy, cz - rz * 0.45];
+  /** 활엽수(천년숲 상림 느티나무·단풍나무 — V자 주가지 + 7겹 유기적 수관 돔) */
+  addBroadleafTree(cx: number, cy: number, zBase: number, height: number, seed = 1): void {
+    const rng = seeded(seed);
+    const forkZ = zBase + height * 0.36;
+    this.addCylinder(cx, cy, zBase - 2.0, height * 0.06, height * 0.036, height * 0.36 + 2.0, 6, PAL.timberDark, 0);
+    const cz = zBase + height * 0.66;
+    const r = height * 0.28;
+    // 어두운 내부 수관 코어
+    this.addFoliagePad(cx, cy, cz - r * 0.08, r * 0.96, r * 0.92, r * 0.62, PAL.broadLeaf, seed + 3);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rng() * 0.45;
+      const dist = i === 5 ? r * 0.1 : r * (0.58 + rng() * 0.28);
+      const px = cx + Math.cos(a) * dist;
+      const py = cy + Math.sin(a) * dist;
+      const pz = cz + (i === 5 ? r * 0.62 : (rng() - 0.22) * r * 0.45);
+      if (i < 4) {
+        this.addBeam([cx, cy, forkZ], [px * 0.85 + cx * 0.15, py * 0.85 + cy * 0.15, pz - r * 0.15], height * 0.02, PAL.timberDark, 0, 4);
+      }
+      this.addFoliagePad(
+        px,
+        py,
+        pz,
+        r * (i === 5 ? 0.72 : 0.64),
+        r * (i === 5 ? 0.68 : 0.58),
+        r * (i === 5 ? 0.48 : 0.52),
+        i % 2 === 0 ? PAL.broadLeafAlt : PAL.broadLeaf,
+        seed + i * 13,
+      );
+    }
+  }
+
+  /** 2링 유기적 요철 수관 돔(부드러운 법선 + 하부 음영) */
+  private addFoliagePad(
+    cx: number,
+    cy: number,
+    cz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    color: string,
+    seed = 1,
+  ): void {
+    const segs = 8;
+    const ph1 = seed * 1.41;
+    const ph2 = seed * 2.73;
+    const jitter = (a: number) => 1 + 0.13 * Math.sin(a * 3 + ph1) + 0.07 * Math.cos(a * 5 - ph2);
+    const topP: Vec3 = [cx, cy, cz + rz * 1.04];
+    const botP: Vec3 = [cx, cy, cz - rz * 0.58];
+    const upperCol = tintHex(color, 1.1);
+    const midCol = tintHex(color, 0.96);
+    const lowCol = tintHex(color, 0.7);
+    const botCol = tintHex(color, 0.56);
+
+    const ringHi: { p: Vec3; n: Vec3 }[] = [];
+    const ringMid: { p: Vec3; n: Vec3 }[] = [];
     for (let i = 0; i < segs; i++) {
-      const a0 = (i / segs) * Math.PI * 2;
-      const a1 = ((i + 1) / segs) * Math.PI * 2;
-      const p0: Vec3 = [cx + Math.cos(a0) * rx, cy + Math.sin(a0) * ry, cz];
-      const p1: Vec3 = [cx + Math.cos(a1) * rx, cy + Math.sin(a1) * ry, cz];
-      this.addTri(topP, p0, p1, tintHex(color, i % 2 === 0 ? 1.08 : 0.94), 4, [Math.cos(a0), Math.sin(a0), 0.7]);
-      this.addTri(botP, p1, p0, tintHex(color, 0.76), 4, [0, 0, -1]);
+      const a = (i / segs) * Math.PI * 2;
+      const j = jitter(a);
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      ringHi.push({
+        p: [cx + ca * rx * 0.64 * j, cy + sa * ry * 0.64 * j, cz + rz * 0.68],
+        n: norm3([ca * 0.64, sa * 0.64, 0.78]),
+      });
+      ringMid.push({
+        p: [cx + ca * rx * j, cy + sa * ry * j, cz + rz * 0.02],
+        n: norm3([ca, sa, 0.18]),
+      });
+    }
+
+    const topN: Vec3 = [0, 0, 1];
+    const botN: Vec3 = [0, 0, -1];
+    for (let i = 0; i < segs; i++) {
+      const next = (i + 1) % segs;
+      const hi0 = ringHi[i];
+      const hi1 = ringHi[next];
+      const md0 = ringMid[i];
+      const md1 = ringMid[next];
+      this.addTriSmooth(topP, topN, hi0.p, hi0.n, hi1.p, hi1.n, upperCol, 4);
+      this.addTriSmooth(hi0.p, hi0.n, md0.p, md0.n, md1.p, md1.n, midCol, 4);
+      this.addTriSmooth(hi0.p, hi0.n, md1.p, md1.n, hi1.p, hi1.n, i % 2 === 0 ? midCol : lowCol, 4);
+      this.addTriSmooth(botP, botN, md1.p, md1.n, md0.p, md0.n, botCol, 4);
     }
   }
 

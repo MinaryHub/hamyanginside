@@ -91,9 +91,9 @@ import {
 } from "@/lib/sunShadows";
 import {
   applySeasonToMood,
-  buildScenicCanopyGeoJSON,
+  buildScenicForestShadowsGeoJSON,
+  buildScenicForestTrees,
   buildScenicPeaksGeoJSON,
-  canopyColorExpr,
   resolveHamyangSeason,
   type HamyangSeason,
   type ResolvedSeason,
@@ -108,6 +108,7 @@ import {
   buildSansamZonesGeoJSON,
   sansamSeasonPalette,
 } from "@/lib/jirisanSansam";
+import { Forest3DLayer } from "@/lib/forest3dLayer";
 import { Heritage3DLayer } from "@/lib/heritage3dLayer";
 import { buildHeritage3DLabelsGeoJSON } from "@/lib/heritage3dMesh";
 import {
@@ -1009,6 +1010,7 @@ export default function Map3D(props: Map3DProps) {
   // DOM 마커 참조 (내 위치, 랜드마크, 응급실) — 버스는 WebGL 3D 입체 모델로 렌더
   const meMarkerRef = useRef<MlMarker | null>(null);
   const landmarkMarkersRef = useRef<MlMarker[]>([]);
+  const forest3dLayerRef = useRef<Forest3DLayer | null>(null);
   const heritage3dLayerRef = useRef<Heritage3DLayer | null>(null);
   const emergencyMarkersRef = useRef<MlMarker[]>([]);
   const busMarksRef = useRef(
@@ -1417,11 +1419,10 @@ export default function Map3D(props: Map3DProps) {
             maxzoom: 16,
             tolerance: 0.45,
           });
+          const initForestTrees = buildScenicForestTrees(null);
           map.addSource("hamyang-scenic-canopy-src", {
             type: "geojson",
-            data: buildScenicCanopyGeoJSON(null),
-            maxzoom: 16,
-            tolerance: 0.4,
+            data: buildScenicForestShadowsGeoJSON(initForestTrees),
           });
           map.addSource("hamyang-scenic-peaks-src", {
             type: "geojson",
@@ -1857,39 +1858,35 @@ export default function Map3D(props: Map3DProps) {
             },
           });
 
-          // ── 함양 천년숲 상림·화림동·개평·남계서원 3D 수목 수관 & 백두대간 명산 라벨 ──
+          // ── 함양 천년숲 상림·화림동·개평·남계서원·지리산 부드러운 원형 수목 그림자 & 명산 라벨 ──
           const initCanopyVis =
             latestRef.current.activeLayers.buildings && initSpec.id !== "low" ? "visible" : "none";
           map.addLayer(
             {
               id: "hamyang-scenic-canopy-shadow",
-              type: "fill",
+              type: "circle",
               source: "hamyang-scenic-canopy-src",
               minzoom: 12.2,
               layout: { visibility: initCanopyVis },
               paint: {
-                "fill-color": "#0f241c",
-                "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12.2, 0, 14.0, 0.22],
-                "fill-translate": [3.0, 2.4],
-                "fill-translate-anchor": "map",
+                "circle-color": "#0d2119",
+                "circle-blur": 0.78,
+                "circle-opacity": ["interpolate", ["linear"], ["zoom"], 12.2, 0, 14.0, 0.24],
+                "circle-radius": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  12.2, ["*", ["/", ["coalesce", ["get", "r"], 8], 8], 2.2],
+                  14.0, ["*", ["/", ["coalesce", ["get", "r"], 8], 8], 5.5],
+                  16.0, ["*", ["/", ["coalesce", ["get", "r"], 8], 8], 16.0],
+                  18.0, ["*", ["/", ["coalesce", ["get", "r"], 8], 8], 48.0],
+                ],
+                "circle-translate": [3.0, 2.4],
+                "circle-translate-anchor": "map",
               },
             },
             beforeBuildings,
           );
-          map.addLayer({
-            id: "hamyang-scenic-canopy-3d",
-            type: "fill-extrusion",
-            source: "hamyang-scenic-canopy-src",
-            minzoom: 12.2,
-            layout: { visibility: initCanopyVis },
-            paint: {
-              "fill-extrusion-color": canopyColorExpr(initMood, initSeason),
-              "fill-extrusion-base": ["coalesce", ["get", "b"], 2.4],
-              "fill-extrusion-height": ["coalesce", ["get", "h"], 11],
-              "fill-extrusion-opacity": 0.92,
-              "fill-extrusion-vertical-gradient": true,
-            },
-          });
           map.addLayer({
             id: "hamyang-scenic-peaks-label",
             type: "symbol",
@@ -2142,6 +2139,21 @@ export default function Map3D(props: Map3DProps) {
             },
           });
 
+          // WebGL2 인스턴스드 다종 한국 산림·천년숲 3D CustomLayer
+          const forestLayer = new Forest3DLayer(
+            {
+              visible: latestRef.current.activeLayers.buildings && initSpec.id !== "low",
+              mood: initMood,
+              season: initSeason,
+              sunAzimuthDeg: initCelestial.activeAzimuthDeg,
+              sunAltitudeDeg: initCelestial.activeAltitudeDeg,
+              terrainEnabled: latestRef.current.activeLayers.terrain && initSpec.terrain,
+            },
+            initForestTrees,
+          );
+          forest3dLayerRef.current = forestLayer;
+          map.addLayer(forestLayer);
+
           // 정밀 WebGL 3D 함양 8경 · 선비문화 건축·경관 CustomLayer
           const initHeritageVis =
             latestRef.current.activeLayers.buildings ||
@@ -2353,7 +2365,9 @@ export default function Map3D(props: Map3DProps) {
             const cSrc = map.getSource("hamyang-scenic-canopy-src") as GeoJSONSource | undefined;
             bSrc?.setData(decoded.buildings);
             rSrc?.setData(decoded.roofs);
-            cSrc?.setData(buildScenicCanopyGeoJSON(decoded.buildings));
+            const nextTrees = buildScenicForestTrees(decoded.buildings);
+            cSrc?.setData(buildScenicForestShadowsGeoJSON(nextTrees));
+            forest3dLayerRef.current?.setTrees(nextTrees);
             // 야경 — 멀리서도 보이는 건물 불빛 점
             setNightBuildingLights(map, decoded.buildings);
             overtureBuildingsRef.current = decoded.buildings;
@@ -3992,6 +4006,7 @@ export default function Map3D(props: Map3DProps) {
       for (const m of landmarkMarkersRef.current) m.remove();
       for (const m of emergencyMarkersRef.current) m.remove();
       busMarks.clear();
+      forest3dLayerRef.current = null;
       heritage3dLayerRef.current = null;
       map?.remove();
       mapRef.current = null;
@@ -4423,7 +4438,7 @@ export default function Map3D(props: Map3DProps) {
       ]);
     }
 
-    // 3-2) 함양 천년숲 상림·화림동·개평·남계서원 3D 수목 수관 & 명산 라벨 계절/조명 동기화
+    // 3-2) 함양 천년숲 상림·화림동·개평·남계서원·지리산 WebGL2 3D 다종 수목 & 부드러운 원형 그림자 계절/조명 동기화
     const canopyVisible = p.activeLayers.buildings && spec.id !== "low";
     if (map.getLayer("hamyang-scenic-canopy-shadow")) {
       map.setLayoutProperty(
@@ -4433,36 +4448,18 @@ export default function Map3D(props: Map3DProps) {
       );
       map.setPaintProperty(
         "hamyang-scenic-canopy-shadow",
-        "fill-translate",
+        "circle-translate",
         celestial.shadowTranslate,
       );
     }
-    if (map.getLayer("hamyang-scenic-canopy-3d")) {
-      map.setLayoutProperty(
-        "hamyang-scenic-canopy-3d",
-        "visibility",
-        canopyVisible ? "visible" : "none",
-      );
-      map.setPaintProperty(
-        "hamyang-scenic-canopy-3d",
-        "fill-extrusion-color",
-        canopyColorExpr(moodSpec.id, resolvedSeason),
-      );
-      map.setPaintProperty(
-        "hamyang-scenic-canopy-3d",
-        "fill-extrusion-base",
-        terrainLiftM > 0
-          ? ["+", ["coalesce", ["get", "b"], 2.4], terrainLiftM * 0.45]
-          : ["coalesce", ["get", "b"], 2.4],
-      );
-      map.setPaintProperty(
-        "hamyang-scenic-canopy-3d",
-        "fill-extrusion-height",
-        terrainLiftM > 0
-          ? ["+", ["coalesce", ["get", "h"], 11], terrainLiftM * 0.45]
-          : ["coalesce", ["get", "h"], 11],
-      );
-    }
+    forest3dLayerRef.current?.setConfig({
+      visible: canopyVisible,
+      mood: moodSpec.id,
+      season: resolvedSeason,
+      sunAzimuthDeg: celestial.activeAzimuthDeg,
+      sunAltitudeDeg: celestial.activeAltitudeDeg,
+      terrainEnabled: terrainOn,
+    });
     if (map.getLayer("hamyang-scenic-peaks-label")) {
       map.setPaintProperty("hamyang-scenic-peaks-label", "text-color", moodSpec.base.placeText);
       map.setPaintProperty("hamyang-scenic-peaks-label", "text-halo-color", moodSpec.base.labelHalo);

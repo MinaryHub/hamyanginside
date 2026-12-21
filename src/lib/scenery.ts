@@ -473,19 +473,6 @@ function seededRng(seed: number): () => number {
   };
 }
 
-function makeOctagon(lng: number, lat: number, radiusM: number, rotRad: number): [number, number][] {
-  const ring: [number, number][] = [];
-  for (let i = 0; i < 8; i++) {
-    const a = rotRad + (i * Math.PI) / 4;
-    ring.push([
-      lng + Math.cos(a) * radiusM * LNG_DEG_PER_M,
-      lat + Math.sin(a) * radiusM * LAT_DEG_PER_M,
-    ]);
-  }
-  ring.push(ring[0]);
-  return ring;
-}
-
 function buildBuildingHash(buildings?: GeoJSON.FeatureCollection | null) {
   const map = new Map<string, [number, number][]>();
   if (!buildings) return map;
@@ -539,20 +526,50 @@ function isNearBuilding(
   return false;
 }
 
-/**
- * 상림 천년숲 · 개평한옥마을 · 남계서원 · 화림동 정자숲 · 주요 계곡에
- * 실제 건물과 겹치지 않는 3D 팔각 수목 수관을 생성한다.
- */
-export function buildScenicCanopyGeoJSON(
-  buildings?: GeoJSON.FeatureCollection | null,
-): GeoJSON.FeatureCollection {
-  const rand = seededRng(20261219);
-  const bHash = buildBuildingHash(buildings);
-  const features: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
+export interface ForestTreeInstance {
+  id: number;
+  lat: number;
+  lng: number;
+  /** 0=적송(소나무), 1=느티나무(활엽 거목), 2=단풍나무(계절/봄꽃), 3=구상나무·전나무(고산 침엽) */
+  species: 0 | 1 | 2 | 3;
+  radiusM: number;
+  heightM: number;
+  yawRad: number;
+  hueVar: number;
+  blossomSeed: number;
+}
 
-  const isNearHeritageMonument = (lng: number, lat: number): boolean => {
+function pickSpecies(
+  rand: () => number,
+  w0: number,
+  w1: number,
+  w2: number,
+  w3: number,
+): 0 | 1 | 2 | 3 {
+  const total = w0 + w1 + w2 + w3;
+  const x = rand() * total;
+  if (x < w0) return 0;
+  if (x < w0 + w1) return 1;
+  if (x < w0 + w1 + w2) return 2;
+  return 3;
+}
+
+/**
+ * 상림 천년숲 · 개평한옥마을 · 남계서원 · 화림동 정자숲 · 주요 계곡/고산 능선에
+ * 실제 건물 및 정밀 3D 건축물과 겹치지 않는 다종(적송·느티·단풍·구상나무) 3D 수목 인스턴스를 생성한다.
+ */
+export function buildScenicForestTrees(
+  buildings?: GeoJSON.FeatureCollection | null,
+): ForestTreeInstance[] {
+  const rand = seededRng(20261221);
+  const bHash = buildBuildingHash(buildings);
+  const trees: ForestTreeInstance[] = [];
+  let nextId = 1;
+
+  const isInsideMonument = (lng: number, lat: number): boolean => {
     for (const m of HERITAGE_3D_MONUMENTS) {
-      const clearM = Math.max(72, m.footprintRadiusM + 35);
+      // 정밀 3D 건축물 외곽 바로 바깥부터 자연스럽게 감싸도록 최소 여유(footprintRadiusM + 12m)만 둔다
+      const clearM = m.footprintRadiusM + 12;
       const dx = (lng - m.lng) / LNG_DEG_PER_M;
       const dy = (lat - m.lat) / LAT_DEG_PER_M;
       if (dx * dx + dy * dy < clearM * clearM) return true;
@@ -560,68 +577,82 @@ export function buildScenicCanopyGeoJSON(
     return false;
   };
 
+  const sampleSize = (isOldGrowthProb: number) => {
+    const roll = rand();
+    if (roll < isOldGrowthProb) {
+      // 노거수·상층 수관
+      return { r: 6.2 + rand() * 3.1, h: 12.6 + rand() * 5.0 };
+    }
+    if (roll < isOldGrowthProb + 0.56) {
+      // 중층 성목
+      return { r: 4.4 + rand() * 2.4, h: 8.2 + rand() * 3.8 };
+    }
+    // 하층 어린 나무(자연스러운 층위감)
+    return { r: 3.1 + rand() * 1.8, h: 4.8 + rand() * 2.6 };
+  };
+
   const pushTree = (
     lat: number,
     lng: number,
-    radiusM: number,
-    heightM: number,
-    baseM: number,
-    evergreenProb: number,
+    species: 0 | 1 | 2 | 3,
+    oldGrowthProb = 0.28,
   ) => {
-    if (isNearHeritageMonument(lng, lat)) return;
-    if (isNearBuilding(bHash, lng, lat, Math.max(15, radiusM + 5))) return;
-    const evergreen = rand() < evergreenProb ? 1 : 0;
-    const v = Math.floor(rand() * 3) as 0 | 1 | 2;
-    features.push({
-      type: "Feature",
-      properties: {
-        h: Number(heightM.toFixed(1)),
-        b: Number(baseM.toFixed(1)),
-        v,
-        evergreen,
-      },
-      geometry: {
-        type: "Polygon",
-        coordinates: [makeOctagon(lng, lat, radiusM, rand() * Math.PI * 0.5)],
-      },
+    if (isInsideMonument(lng, lat)) return;
+    const { r, h } = sampleSize(oldGrowthProb);
+    const bClear = Math.max(12, r * 1.1 + 4.5);
+    if (isNearBuilding(bHash, lng, lat, bClear)) return;
+
+    const adjH = species === 3 ? h * 1.18 : species === 2 ? h * 0.88 : h;
+    const adjR = species === 3 ? r * 0.72 : species === 1 ? r * 1.08 : r;
+
+    trees.push({
+      id: nextId++,
+      lat,
+      lng,
+      species,
+      radiusM: Number(adjR.toFixed(2)),
+      heightM: Number(adjH.toFixed(2)),
+      yawRad: rand() * Math.PI * 2,
+      hueVar: rand() * 2 - 1,
+      blossomSeed: rand(),
     });
   };
 
-  // 1) 천년숲 상림공원 회랑 — 위천 동쪽 제방을 따라 이어지는 울창한 1.6km 숲 띠
-  for (let i = 0; i < 290; i++) {
+  // 1) 천년숲 상림공원 회랑 — 위천 동쪽 제방을 따라 이어지는 울창한 1.6km 숲 띠 (~310그루)
+  for (let i = 0; i < 310; i++) {
     const t = rand();
-    const lat = 35.5230 + t * (35.5326 - 35.5230);
-    const centerLng = 127.71725 - t * 0.00055 + Math.sin(t * Math.PI) * 0.00025;
-    const lng = centerLng + (rand() - 0.5) * 0.00145;
-    const r = 8.5 + rand() * 5.8;
-    const h = 9.0 + rand() * 7.8;
-    const b = 2.0 + rand() * 2.0;
-    pushTree(lat, lng, r, h, b, 0.25);
+    const lat = 35.5228 + t * (35.5328 - 35.5228);
+    const centerLng = 127.71725 - t * 0.00055 + Math.sin(t * Math.PI) * 0.00028;
+    const lng = centerLng + (rand() - 0.5) * 0.00165;
+    const sp = pickSpecies(rand, 0.2, 0.45, 0.35, 0);
+    pushTree(lat, lng, sp, 0.34);
   }
 
-  // 2) 개평한옥마을 외곽 송림·대숲 둘레
+  // 2) 개평한옥마을 외곽 송림·대숲 둘레 (~58그루)
   const gpLat = 35.56465;
   const gpLng = 127.76553;
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < 58; i++) {
     const ang = rand() * Math.PI * 2;
-    const distM = 95 + rand() * 195;
+    const distM = 62 + rand() * 175;
     const lat = gpLat + Math.sin(ang) * distM * LAT_DEG_PER_M;
     const lng = gpLng + Math.cos(ang) * distM * LNG_DEG_PER_M;
-    pushTree(lat, lng, 7.2 + rand() * 4.8, 8.4 + rand() * 6.0, 2.2 + rand() * 1.8, 0.55);
+    const sp = pickSpecies(rand, 0.55, 0.25, 0.2, 0);
+    pushTree(lat, lng, sp, 0.26);
   }
 
-  // 3) 남계서원 소나무·단풍나무 숲
+  // 3) 남계서원 주변 송림·단풍숲 (~54그루, 담장 바깥 54m부터 자연스럽게 감쌈)
   const ngLat = 35.548977;
   const ngLng = 127.783512;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 54; i++) {
     const ang = rand() * Math.PI * 2;
-    const distM = 45 + rand() * 125;
+    const distM = 55 + rand() * 120;
     const lat = ngLat + Math.sin(ang) * distM * LAT_DEG_PER_M;
     const lng = ngLng + Math.cos(ang) * distM * LNG_DEG_PER_M;
-    pushTree(lat, lng, 7.2 + rand() * 4.8, 8.6 + rand() * 6.2, 2.2 + rand() * 1.8, 0.6);
+    const sp = pickSpecies(rand, 0.5, 0.2, 0.3, 0);
+    pushTree(lat, lng, sp, 0.28);
   }
 
-  // 4) 화림동 계곡 정자숲 (거연정·군자정·동호정·농월정·광풍루)
+  // 4) 화림동 계곡 정자숲 (거연정·군자정·동호정·농월정·광풍루, 각 ~19그루)
   const hwarimCenters: [number, number][] = [
     [35.627962, 127.737277],
     [35.625643, 127.738585],
@@ -630,31 +661,53 @@ export function buildScenicCanopyGeoJSON(
     [35.629244, 127.812889],
   ];
   for (const [clat, clng] of hwarimCenters) {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 19; i++) {
       const ang = rand() * Math.PI * 2;
-      const distM = 28 + rand() * 88;
+      const distM = 36 + rand() * 98;
       const lat = clat + Math.sin(ang) * distM * LAT_DEG_PER_M;
       const lng = clng + Math.cos(ang) * distM * LNG_DEG_PER_M;
-      pushTree(lat, lng, 7.2 + rand() * 4.8, 8.0 + rand() * 6.0, 2.0 + rand() * 1.8, 0.4);
+      const sp = pickSpecies(rand, 0.45, 0.2, 0.35, 0);
+      pushTree(lat, lng, sp, 0.25);
     }
   }
 
-  // 5) 대봉산 휴양밸리 · 용추계곡 · 칠선계곡 · 백무동 숲
+  // 5) 대봉산 · 용추계곡 · 칠선계곡 · 오도재 · 지리산 백무동 고산 산림 (~180그루)
   const scenicHubs: [number, number][] = [
     [35.603682, 127.695533],
     [35.687084, 127.763939],
     [35.389438, 127.696191],
+    [35.444514, 127.700303],
     [35.350935, 127.678128],
   ];
   for (const [clat, clng] of scenicHubs) {
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 36; i++) {
       const ang = rand() * Math.PI * 2;
-      const distM = 35 + rand() * 155;
+      const distM = 46 + rand() * 165;
       const lat = clat + Math.sin(ang) * distM * LAT_DEG_PER_M;
       const lng = clng + Math.cos(ang) * distM * LNG_DEG_PER_M;
-      pushTree(lat, lng, 6.4 + rand() * 4.6, 8.8 + rand() * 6.8, 2.4 + rand() * 2.2, 0.5);
+      const sp = pickSpecies(rand, 0.35, 0.0, 0.25, 0.4);
+      pushTree(lat, lng, sp, 0.3);
     }
   }
 
-  return { type: "FeatureCollection", features };
+  return trees;
+}
+
+/** 부드러운 블러 원형 바닥 그림자용 GeoJSON Point 소스 */
+export function buildScenicForestShadowsGeoJSON(
+  trees: readonly ForestTreeInstance[],
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: trees.map((t) => ({
+      type: "Feature",
+      properties: {
+        r: Number(t.radiusM.toFixed(1)),
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [t.lng, t.lat],
+      },
+    })),
+  };
 }
