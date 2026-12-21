@@ -13,7 +13,7 @@ import {
 } from "@/lib/astronomy";
 import { beaufortFromMps } from "@/lib/wind";
 import { dateForKstMinutes } from "@/lib/sunShadows";
-import { VALLEY_MIST_ANCHORS, type ResolvedSeason } from "@/lib/scenery";
+import { SEA_OF_CLOUDS_ANCHORS, VALLEY_MIST_ANCHORS, type ResolvedSeason } from "@/lib/scenery";
 import type { LightingMood, ResolvedMood } from "@/lib/map3d";
 import type { WeatherNow } from "@/lib/types";
 
@@ -1064,9 +1064,61 @@ export default function HamyangWeatherOverlay({
           ctx.fill();
           ctx.restore();
         }
+
+        // 일출·새벽·저고도 태양 시간대 지리산·대봉산 계곡 운해(Sea of Clouds) 다층 리본
+        const isDawnOrSunrise =
+          celestial.activeAltitudeDeg > -6 && celestial.activeAltitudeDeg < 20;
+        if (isDawnOrSunrise && mood !== "night") {
+          const seaStrength = clamp(
+            1 - Math.abs(celestial.activeAltitudeDeg - 6) / 14,
+            0.28,
+            1,
+          );
+          const seaBase = mistZoomFade * seaStrength * clamp(humFactor, 0.75, 1.35);
+          const seaCore = mood === "sunset" ? "255, 228, 206" : "250, 252, 255";
+          const seaRim = mood === "sunset" ? "253, 186, 116" : "255, 224, 178";
+          for (let i = 0; i < SEA_OF_CLOUDS_ANCHORS.length; i++) {
+            const anchor = SEA_OF_CLOUDS_ANCHORS[i];
+            const driftX = Math.sin(elapsedTotal * 0.14 + i * 1.9) * 0.008;
+            const driftY = Math.cos(elapsedTotal * 0.12 + i * 1.2) * 0.003;
+            const pt = map.project([anchor.lng + driftX, anchor.lat + driftY]);
+            const rx = 185 * anchor.scale * zoomScale;
+            const ry = 58 * anchor.scale * zoomScale;
+            if (pt.x + rx < -60 || pt.x - rx > cssW + 60 || pt.y + ry < -60 || pt.y - ry > cssH + 60) {
+              continue;
+            }
+            const aCore = Math.min(0.34, 0.24 * seaBase * anchor.alpha);
+            // 상부 햇빛 림(일출 금빛 가장자리)
+            ctx.save();
+            ctx.translate(pt.x, pt.y - ry * 0.18);
+            ctx.scale(1, (ry * 0.85) / Math.max(1, rx));
+            const rg = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
+            rg.addColorStop(0, `rgba(${seaRim},${(aCore * 0.78).toFixed(3)})`);
+            rg.addColorStop(0.65, `rgba(${seaRim},${(aCore * 0.34).toFixed(3)})`);
+            rg.addColorStop(1, `rgba(${seaRim},0)`);
+            ctx.fillStyle = rg;
+            ctx.beginPath();
+            ctx.arc(0, 0, rx, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            // 하부 백색 운해 본체
+            ctx.save();
+            ctx.translate(pt.x, pt.y);
+            ctx.scale(1, ry / Math.max(1, rx));
+            const cg = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx * 0.96);
+            cg.addColorStop(0, `rgba(${seaCore},${aCore.toFixed(3)})`);
+            cg.addColorStop(0.58, `rgba(${seaCore},${(aCore * 0.52).toFixed(3)})`);
+            cg.addColorStop(1, `rgba(${seaCore},0)`);
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.arc(0, 0, rx * 0.96, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
       }
 
-      // 5-C) 사계절 부유 입자 (봄 벚꽃 잎 · 가을 단풍 잎)
+      // 5-C) 사계절 부유 입자 (봄 벚꽃 잎 · 가을 단풍 잎 및 산삼 열매·꽃무릇 홍빛 포인트)
       if (
         !reducedMotion &&
         mood !== "night" &&
@@ -1094,15 +1146,17 @@ export default function HamyangWeatherOverlay({
           ctx.save();
           ctx.translate(px, py);
           ctx.rotate(p.rot);
-          ctx.globalAlpha = (curSeason === "spring" ? 0.72 : 0.7) * pFade;
+          ctx.globalAlpha = (curSeason === "spring" ? 0.72 : 0.72) * pFade;
           ctx.fillStyle =
             curSeason === "spring"
               ? p.hue === 0
                 ? "rgba(255, 214, 226, 0.9)"
                 : "rgba(255, 232, 238, 0.85)"
-              : p.hue === 0
-                ? "rgba(220, 88, 48, 0.85)"
-                : "rgba(235, 168, 52, 0.82)";
+              : i % 5 === 0
+                ? "rgba(212, 42, 48, 0.88)"
+                : p.hue === 0
+                  ? "rgba(220, 88, 48, 0.85)"
+                  : "rgba(235, 168, 52, 0.82)";
           ctx.beginPath();
           ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.58, 0, 0, Math.PI * 2);
           ctx.fill();

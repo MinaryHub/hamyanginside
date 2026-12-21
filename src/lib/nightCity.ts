@@ -7,6 +7,15 @@ import {
   type FloorHeightBucketTag,
 } from "./buildings3d";
 
+import {
+  FACADE_GRID,
+  FACADE_MASTER_W,
+  FACADE_ZOOM_TIERS,
+  masterHeightForBucket,
+  registerZoomTierSprites,
+  type FacadeZoomTier,
+} from "./facades";
+
 /**
  * 야경 — 불 켜진 도시.
  *
@@ -24,13 +33,8 @@ import {
  */
 
 /**
- * 창 무늬 한 장 — 무늬는 건물 벽을 따라 바둑판처럼 반복된다.
- *
- * 무늬는 하나만 쓴다. MapLibre 의 벽 무늬는 화면 픽셀 크기가 고정이라 줌에 따라
- * 한 칸이 나타내는 층 높이가 서서히 변하지만(줌 16 에서 6m, 17 에서 3m, 18 에서 1.5m),
- * 끊김 없이 변해 눈에 거슬리지 않는다. 줌 단계마다 무늬를 바꿔 끼우면 층 높이는 맞출 수
- * 있어도 바꿔 끼우는 순간 창이 한꺼번에 두 배로 튀어 더 부자연스러웠다.
- * 많이 보는 동네 줌(17 안팎)에서 한 칸이 한 층이 되게 잡았다.
+ * 창 무늬 한 장 — 낮 외벽(facades.ts)과 동일한 z=18 마스터 캔버스 및
+ * 정수 pixelRatio(2/2/4/4/8) z14~z18 타일을 써서 줌인·줌아웃 시에도 실제 층고와 일치한다.
  */
 interface WindowStyle {
   id: string;
@@ -58,14 +62,6 @@ const WINDOW_STYLES: WindowStyle[] = [
   { id: "win-mix", lit: 0.54, colors: ["#ffd896", "#f4f7ff", "#ffcf84", "#b8cfff"], wall: "#1c2943", dark: "#2b3955", seed: 131 },
 ];
 
-/** 무늬 한 장의 창 칸 수 (가로·세로) — 8층·8칸마다 반복 */
-const GRID = 8;
-/**
- * 무늬 크기(물리 픽셀, pixelRatio 2 → 화면 48px, 한 칸 6px).
- * 줌 z 에서 벽 1m ≈ 2^z / 65536 화면 픽셀 → 줌 17 에서 한 칸 ≈ 3m (한 층).
- */
-const SIZE = 96;
-
 /** 시드가 같으면 늘 같은 창 배치 — 새로고침마다 불이 바뀌지 않게 */
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -92,10 +88,10 @@ function layout(style: WindowStyle): Cell[][] {
     return style.colors[Math.min(style.colors.length - 1, Math.floor(t * t * style.colors.length))];
   };
   const rows: Cell[][] = [];
-  for (let r = 0; r < GRID; r++) {
+  for (let r = 0; r < FACADE_GRID; r++) {
     const row: Cell[] = [];
     // 창 두 칸이 한 세대 — 같은 집은 같은 색으로 함께 켜진다
-    for (let u = 0; u < GRID / 2; u++) {
+    for (let u = 0; u < FACADE_GRID / 2; u++) {
       const home = rand() < style.lit;
       const color = pickColor();
       const level = 0.86 + rand() * 0.14;
@@ -110,11 +106,12 @@ function layout(style: WindowStyle): Cell[][] {
   return rows;
 }
 
-function tileHeightForBucket(bucket: number): number {
-  return Math.max(48, Math.round(GRID * bucket * 4));
-}
-
-function drawWindows(style: WindowStyle, cells: Cell[][], width: number, height: number): ImageData | null {
+function drawWindowsCanvas(
+  style: WindowStyle,
+  cells: Cell[][],
+  width: number,
+  height: number,
+): HTMLCanvasElement | null {
   const c = document.createElement("canvas");
   c.width = width;
   c.height = height;
@@ -122,13 +119,13 @@ function drawWindows(style: WindowStyle, cells: Cell[][], width: number, height:
   if (!ctx) return null;
   ctx.fillStyle = style.wall;
   ctx.fillRect(0, 0, width, height);
-  const cellW = width / GRID;
-  const cellH = height / GRID;
-  const ww = Math.max(1, Math.round(cellW * 0.6));
-  const wh = Math.max(1, Math.round(cellH * 0.48));
-  const detail = cellW >= 8 && cellH >= 8;
-  for (let r = 0; r < GRID; r++) {
-    for (let col = 0; col < GRID; col++) {
+  const cellW = width / FACADE_GRID;
+  const cellH = height / FACADE_GRID;
+  const ww = Math.max(2, Math.round(cellW * 0.6));
+  const wh = Math.max(2, Math.round(cellH * 0.48));
+  const detail = cellW >= 10 && cellH >= 10;
+  for (let r = 0; r < FACADE_GRID; r++) {
+    for (let col = 0; col < FACADE_GRID; col++) {
       const { on, color, level, curtain } = cells[r][col];
       const x = Math.round(col * cellW + (cellW - ww) / 2);
       const y = Math.round(r * cellH + (cellH - wh) * 0.4);
@@ -143,7 +140,7 @@ function drawWindows(style: WindowStyle, cells: Cell[][], width: number, height:
       if (detail) {
         ctx.globalAlpha = 0.35;
         ctx.fillStyle = style.wall;
-        ctx.fillRect(x + Math.floor(ww / 2), y, Math.max(1, Math.round(cellW / 16)), wh);
+        ctx.fillRect(x + Math.floor(ww / 2), y, Math.max(1, Math.round(cellW / 14)), wh);
         if (curtain) {
           ctx.globalAlpha = 0.45;
           ctx.fillRect(x, y, ww, Math.round(wh * 0.45));
@@ -152,23 +149,18 @@ function drawWindows(style: WindowStyle, cells: Cell[][], width: number, height:
       ctx.globalAlpha = 1;
     }
   }
-  return ctx.getImageData(0, 0, width, height);
+  return c;
 }
 
 export function registerWindowPatterns(map: MlMap): void {
   for (const bucket of FLOOR_HEIGHT_BUCKETS) {
     const tag = floorHeightBucketTag(bucket);
-    const height = tileHeightForBucket(bucket);
+    const height = masterHeightForBucket(bucket);
     for (const st of WINDOW_STYLES) {
-      const spriteId = `${st.id}-${tag}`;
-      if (map.hasImage(spriteId)) continue;
-      const img = drawWindows(st, layout(st), SIZE, height);
-      if (!img) continue;
-      map.addImage(
-        spriteId,
-        { width: SIZE, height, data: new Uint8Array(img.data.buffer) },
-        { pixelRatio: 2 },
-      );
+      if (FACADE_ZOOM_TIERS.every((t) => map.hasImage(`${st.id}-${tag}-z${t}`))) continue;
+      const canvas = drawWindowsCanvas(st, layout(st), FACADE_MASTER_W, height);
+      if (!canvas) continue;
+      registerZoomTierSprites(map, `${st.id}-${tag}`, canvas);
     }
   }
 }
@@ -180,76 +172,51 @@ const ALT: ExpressionSpecification = [
   2,
 ];
 
-function baseWindowPatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
-  switch (tag) {
-    case "fh26":
-      return [
-        "match", ["get", "c"],
-        ["a", "r"], ["match", ALT, 0, "win-res-a-fh26", "win-res-b-fh26"],
-        "c", ["match", ALT, 0, "win-com-a-fh26", "win-com-b-fh26"],
-        ["s", "i"], "win-sparse-fh26",
-        ["match", ALT, 0, "win-mix-fh26", "win-res-b-fh26"],
-      ];
-    case "fh30":
-      return [
-        "match", ["get", "c"],
-        ["a", "r"], ["match", ALT, 0, "win-res-a-fh30", "win-res-b-fh30"],
-        "c", ["match", ALT, 0, "win-com-a-fh30", "win-com-b-fh30"],
-        ["s", "i"], "win-sparse-fh30",
-        ["match", ALT, 0, "win-mix-fh30", "win-res-b-fh30"],
-      ];
-    case "fh34":
-      return [
-        "match", ["get", "c"],
-        ["a", "r"], ["match", ALT, 0, "win-res-a-fh34", "win-res-b-fh34"],
-        "c", ["match", ALT, 0, "win-com-a-fh34", "win-com-b-fh34"],
-        ["s", "i"], "win-sparse-fh34",
-        ["match", ALT, 0, "win-mix-fh34", "win-res-b-fh34"],
-      ];
-    case "fh38":
-      return [
-        "match", ["get", "c"],
-        ["a", "r"], ["match", ALT, 0, "win-res-a-fh38", "win-res-b-fh38"],
-        "c", ["match", ALT, 0, "win-com-a-fh38", "win-com-b-fh38"],
-        ["s", "i"], "win-sparse-fh38",
-        ["match", ALT, 0, "win-mix-fh38", "win-res-b-fh38"],
-      ];
-    case "fh44":
-      return [
-        "match", ["get", "c"],
-        ["a", "r"], ["match", ALT, 0, "win-res-a-fh44", "win-res-b-fh44"],
-        "c", ["match", ALT, 0, "win-com-a-fh44", "win-com-b-fh44"],
-        ["s", "i"], "win-sparse-fh44",
-        ["match", ALT, 0, "win-mix-fh44", "win-res-b-fh44"],
-      ];
-  }
+function baseWindowPatternForTag(
+  tag: FloorHeightBucketTag,
+  zoomTier: FacadeZoomTier,
+): ExpressionSpecification {
+  const s = (name: string) => `${name}-${tag}-z${zoomTier}`;
+  return [
+    "match",
+    ["get", "c"],
+    ["a", "r"],
+    ["match", ALT, 0, s("win-res-a"), s("win-res-b")],
+    "c",
+    ["match", ALT, 0, s("win-com-a"), s("win-com-b")],
+    ["s", "i"],
+    s("win-sparse"),
+    ["match", ALT, 0, s("win-mix"), s("win-res-b")],
+  ];
 }
 
-/** 건물 용도(c)·평균 층고 버킷(fhb)별 야경 창 무늬 표현식 */
+/** 건물 용도(c)·평균 층고 버킷(fhb)·줌 티어(z14~z18)별 실높이 비례 야경 창 무늬 표현식 */
 export function buildNightWindowPatternExpr(
   avgFloorHeightOverrideM?: number | null,
+  zoomTier: FacadeZoomTier = 17,
 ): ExpressionSpecification {
   if (avgFloorHeightOverrideM != null && avgFloorHeightOverrideM > 0) {
     return baseWindowPatternForTag(
       floorHeightBucketTag(quantizeFloorHeightBucket(avgFloorHeightOverrideM)),
+      zoomTier,
     );
   }
   return [
     "match",
     ["coalesce", ["get", "fhb"], "fh30"],
     "fh26",
-    baseWindowPatternForTag("fh26"),
+    baseWindowPatternForTag("fh26", zoomTier),
     "fh30",
-    baseWindowPatternForTag("fh30"),
+    baseWindowPatternForTag("fh30", zoomTier),
     "fh34",
-    baseWindowPatternForTag("fh34"),
+    baseWindowPatternForTag("fh34", zoomTier),
     "fh38",
-    baseWindowPatternForTag("fh38"),
-    baseWindowPatternForTag("fh44"),
+    baseWindowPatternForTag("fh38", zoomTier),
+    baseWindowPatternForTag("fh44", zoomTier),
   ];
 }
 
-export const NIGHT_WINDOW_PATTERN: ExpressionSpecification = buildNightWindowPatternExpr(null);
+export const NIGHT_WINDOW_PATTERN: ExpressionSpecification = buildNightWindowPatternExpr(null, 17);
 
 /** 야경 옥상 색 — 옥상에는 창이 없다. 어두운 슬래브에 용도별로 아주 약한 차이만 */
 export const NIGHT_ROOF_COLOR: ExpressionSpecification = [

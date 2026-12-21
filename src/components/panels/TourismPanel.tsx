@@ -10,17 +10,27 @@ import {
   type HeritageKind,
   type HeritageSpot,
   type TourismTrail,
+  type TrailWaypoint,
 } from "@/lib/tourism";
 
-function ElevationSparkline({ trail }: { trail: TourismTrail }) {
+function ElevationSparkline({
+  trail,
+  onHoverWaypoint,
+  onClickWaypoint,
+}: {
+  trail: TourismTrail;
+  onHoverWaypoint?: (wp: TrailWaypoint | null) => void;
+  onClickWaypoint?: (wp: TrailWaypoint) => void;
+}) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const eles = trail.waypoints.map((w) => w.eleM);
   const minE = Math.min(...eles);
   const maxE = Math.max(...eles);
   const span = Math.max(10, maxE - minE);
-  const w = 220;
-  const h = 44;
-  const padX = 10;
-  const padY = 8;
+  const w = 240;
+  const h = 52;
+  const padX = 12;
+  const padY = 10;
 
   const pts = trail.waypoints.map((wp, i) => {
     const x =
@@ -28,36 +38,129 @@ function ElevationSparkline({ trail }: { trail: TourismTrail }) {
         ? w / 2
         : padX + (i / (trail.waypoints.length - 1)) * (w - padX * 2);
     const y = padY + (1 - (wp.eleM - minE) / span) * (h - padY * 2);
-    return { x, y, wp };
+    return { x, y, wp, i };
   });
 
   const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
   const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${h - 2} L ${pts[0].x.toFixed(1)} ${h - 2} Z`;
+  const activePt = hoveredIdx != null ? pts[hoveredIdx] ?? null : null;
+  const activeDiff =
+    activePt && activePt.i > 0
+      ? activePt.wp.eleM - trail.waypoints[activePt.i - 1].eleM
+      : null;
+
+  const selectIdx = (idx: number | null) => {
+    setHoveredIdx(idx);
+    onHoverWaypoint?.(idx != null ? trail.waypoints[idx] ?? null : null);
+  };
 
   return (
-    <div className="mt-2 rounded-[var(--radius)] bg-[var(--surface-2)] p-2">
-      <div className="mb-1 flex items-center justify-between text-[10.5px] font-bold text-[var(--text-muted)]">
-        <span>3D 지형 고도 프로필</span>
-        <span className="tnum">
-          {minE}m ~ {maxE}m
+    <div
+      className="mt-2 rounded-[var(--radius)] bg-[var(--surface-2)] p-2"
+      onMouseLeave={() => selectIdx(null)}
+    >
+      <div className="mb-1 flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--text-muted)]">
+        <span className="truncate">
+          {activePt
+            ? `${activePt.wp.name} · 해발 ${activePt.wp.eleM.toLocaleString("ko-KR")}m${
+                activeDiff != null
+                  ? ` (${activeDiff >= 0 ? "+" : ""}${activeDiff}m)`
+                  : " (기점)"
+              }`
+            : "3D 지형 고도 프로필"}
+        </span>
+        <span className="tnum shrink-0">
+          {minE.toLocaleString("ko-KR")}m ~ {maxE.toLocaleString("ko-KR")}m
         </span>
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="h-11 w-full overflow-visible" aria-hidden>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="h-[52px] w-full cursor-crosshair overflow-visible"
+        role="img"
+        aria-label={`${trail.name} 고도 단면도`}
+        onPointerMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width <= 0 || pts.length === 0) return;
+          const svgX = ((e.clientX - rect.left) / rect.width) * w;
+          let best = 0;
+          let bestDist = Infinity;
+          for (const p of pts) {
+            const d = Math.abs(p.x - svgX);
+            if (d < bestDist) {
+              bestDist = d;
+              best = p.i;
+            }
+          }
+          if (best !== hoveredIdx) selectIdx(best);
+        }}
+        onPointerLeave={() => selectIdx(null)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (activePt) onClickWaypoint?.(activePt.wp);
+        }}
+      >
         <path d={areaPath} fill={trail.color} fillOpacity={0.18} />
-        <path d={linePath} fill="none" stroke={trail.color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-        {pts.map((p) => (
-          <circle key={p.wp.name} cx={p.x} cy={p.y} r={3.2} fill={trail.color} stroke="#ffffff" strokeWidth={1.3} />
-        ))}
+        <path
+          d={linePath}
+          fill="none"
+          stroke={trail.color}
+          strokeWidth={2.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {activePt && (
+          <line
+            x1={activePt.x}
+            y1={2}
+            x2={activePt.x}
+            y2={h - 2}
+            stroke={trail.color}
+            strokeWidth={1.1}
+            strokeDasharray="2.5 2"
+            strokeOpacity={0.85}
+          />
+        )}
+        {pts.map((p) => {
+          const isActive = hoveredIdx === p.i;
+          return (
+            <circle
+              key={p.wp.name}
+              cx={p.x}
+              cy={p.y}
+              r={isActive ? 5.2 : 3.2}
+              fill={isActive ? "#ffffff" : trail.color}
+              stroke={isActive ? trail.color : "#ffffff"}
+              strokeWidth={isActive ? 2.4 : 1.3}
+            />
+          );
+        })}
       </svg>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {trail.waypoints.map((wp) => (
-          <span
-            key={wp.name}
-            className="tnum rounded-full bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]"
-          >
-            {wp.name} {wp.eleM}m
-          </span>
-        ))}
+      <div className="mt-1.5 flex flex-wrap gap-1">
+        {trail.waypoints.map((wp, idx) => {
+          const isActive = hoveredIdx === idx;
+          return (
+            <button
+              key={wp.name}
+              type="button"
+              onMouseEnter={() => selectIdx(idx)}
+              onFocus={() => selectIdx(idx)}
+              onBlur={() => selectIdx(null)}
+              onClick={(e) => {
+                e.stopPropagation();
+                selectIdx(idx);
+                onClickWaypoint?.(wp);
+              }}
+              className={`press tnum rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+                isActive
+                  ? "text-white shadow-xs"
+                  : "bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+              style={isActive ? { background: trail.color } : undefined}
+            >
+              {wp.name} {wp.eleM}m
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -68,11 +171,15 @@ export default function TourismPanel({
   onSelectTrail,
   onFlyToSpot,
   onFocusChilseon,
+  onHoverWaypoint,
+  onClickWaypoint,
 }: {
   activeTrailId: string | null;
   onSelectTrail: (trail: TourismTrail | null) => void;
   onFlyToSpot: (spot: HeritageSpot) => void;
   onFocusChilseon: () => void;
+  onHoverWaypoint?: (wp: TrailWaypoint | null) => void;
+  onClickWaypoint?: (wp: TrailWaypoint) => void;
 }) {
   const [kindTab, setKindTab] = useState<HeritageKind | "all">("all");
 
@@ -89,7 +196,7 @@ export default function TourismPanel({
       {/* 1. 3D 트레일 · 둘레길 투어 */}
       <Section title={`선비문화탐방로 · 지리산 둘레길 (${HAMYANG_TRAILS.length}코스)`}>
         <p className="mb-2 text-[11.5px] text-[var(--text-muted)]">
-          코스를 선택하면 3D 지형 위에 경로·경유지·고도 프로필이 표시됩니다.
+          코스를 선택하면 3D 지형 위에 경로·경유지·고도 단면도가 표시됩니다. 경유지에 올리거나 누르면 지도에서 해당 지점을 강조합니다.
         </p>
         <ul className="space-y-2">
           {HAMYANG_TRAILS.map((trail) => {
@@ -128,7 +235,13 @@ export default function TourismPanel({
                   </div>
                   <p className="text-[11px] leading-snug text-[var(--text-faint)]">{trail.desc}</p>
                 </button>
-                {active && <ElevationSparkline trail={trail} />}
+                {active && (
+                  <ElevationSparkline
+                    trail={trail}
+                    onHoverWaypoint={onHoverWaypoint}
+                    onClickWaypoint={onClickWaypoint}
+                  />
+                )}
               </li>
             );
           })}

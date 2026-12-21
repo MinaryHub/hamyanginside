@@ -13,6 +13,12 @@ import {
   type AgriFacility,
   type AgriFacilityKind,
 } from "@/lib/agriculture";
+import {
+  ALTITUDE_ECOLOGY_BANDS,
+  SANSAM_SEASON_STAGE,
+  type AltitudeEcologyBand,
+} from "@/lib/jirisanSansam";
+import { resolveHamyangSeason, type HamyangSeason } from "@/lib/scenery";
 import { getUpcomingMarketDays } from "@/lib/mountainSafety";
 import type { ApiEnvelope, WeatherPayload } from "@/lib/types";
 
@@ -36,14 +42,20 @@ const QUICK_LINKS = [
 
 export default function AgriculturePanel({
   weather,
+  season = "auto",
   onFocusFacility,
+  onFocusAltitudeBand,
   onOpenAgriNews,
 }: {
   weather?: ApiEnvelope<WeatherPayload>;
+  season?: HamyangSeason;
   onFocusFacility: (facility: AgriFacility) => void;
+  onFocusAltitudeBand?: (band: AltitudeEcologyBand) => void;
   onOpenAgriNews: () => void;
 }) {
   const [kindTab, setKindTab] = useState<AgriFacilityKind | "all">("all");
+  const resolvedSeason = resolveHamyangSeason(season);
+  const sansamStage = SANSAM_SEASON_STAGE[resolvedSeason];
 
   const advisories = useMemo(
     () => computeAgriWeatherAdvisories(weather?.ok ? weather.data : null),
@@ -62,6 +74,100 @@ export default function AgriculturePanel({
 
   return (
     <div className="space-y-4">
+      {/* 0. 지리산 고도별 특산물 · 산양삼 생태 단면 */}
+      <Section
+        title="고도별 특산물 · 산양삼"
+        right={<Badge tone="warn">{sansamStage.stage}</Badge>}
+      >
+        <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]/70 p-2.5">
+          <svg
+            viewBox="0 -8 320 102"
+            className="h-[92px] w-full overflow-visible"
+            role="img"
+            aria-label="해발 180m 분지 양파·쌀에서 500~950m 산양삼 벨트, 1,915m 지리산 천왕봉까지 이어지는 고도 단면도"
+          >
+            <defs>
+              <linearGradient id="hy-eco-grad" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0%" stopColor="#ea580c" stopOpacity="0.34" />
+                <stop offset="35%" stopColor="#dc2626" stopOpacity="0.28" />
+                <stop offset="68%" stopColor="#d97706" stopOpacity="0.38" />
+                <stop offset="100%" stopColor="#0f766e" stopOpacity="0.42" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M 6 88 L 6 76 Q 58 74 96 61 Q 148 48 192 34 Q 246 18 286 10 L 314 26 L 314 88 Z"
+              fill="url(#hy-eco-grad)"
+              stroke="#0f766e"
+              strokeWidth="1.6"
+              strokeOpacity="0.6"
+            />
+            {/* 산양삼 500~950m 황금 하이라이트 구간 */}
+            <path
+              d="M 152 46 Q 186 35 224 25 L 224 88 L 152 88 Z"
+              fill="#f59e0b"
+              fillOpacity="0.22"
+              stroke="#d97706"
+              strokeWidth="1"
+              strokeDasharray="3 2"
+            />
+            <text x="188" y="80" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#92400e">
+              산양삼 적지
+            </text>
+            {/* 대표 지점 */}
+            <circle cx="42" cy="74" r="4" fill="#ea580c" stroke="#fff" strokeWidth="1.5" />
+            <text x="42" y="64" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="currentColor">
+              양파·쌀
+            </text>
+            <circle cx="116" cy="56" r="4" fill="#dc2626" stroke="#fff" strokeWidth="1.5" />
+            <text x="116" y="46" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="currentColor">
+              사과·오미자
+            </text>
+            <circle cx="192" cy="34" r="5" fill="#d97706" stroke="#fff" strokeWidth="1.6" />
+            <text x="192" y="23" textAnchor="middle" fontSize="9" fontWeight="800" fill="#b45309">
+              산양삼
+            </text>
+            <circle cx="286" cy="10" r="4.5" fill="#0f766e" stroke="#fff" strokeWidth="1.5" />
+            <text x="272" y="2" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#0f766e">
+              천왕봉 1,915m
+            </text>
+          </svg>
+          <p className="mt-1 text-[10.5px] leading-snug text-[var(--text-muted)]">
+            {sansamStage.detail}
+          </p>
+          <div className="mt-2 grid grid-cols-1 gap-1.5">
+            {ALTITUDE_ECOLOGY_BANDS.map((band) => (
+              <button
+                key={band.id}
+                type="button"
+                onClick={() => onFocusAltitudeBand?.(band)}
+                className={`press rounded-[var(--radius)] border px-2.5 py-1.5 text-left transition ${
+                  band.highlight
+                    ? "border-amber-500/60 bg-amber-50/75 hover:bg-amber-100/70 dark:bg-amber-950/35"
+                    : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--brand)]/45"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-extrabold text-[var(--text)]">
+                    <span
+                      aria-hidden
+                      className="inline-block h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: band.color }}
+                    />
+                    <span className="truncate">{band.cropLabel}</span>
+                  </span>
+                  <span className="tnum shrink-0 rounded-full bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
+                    {band.eleRange}
+                  </span>
+                </div>
+                <div className="mt-0.5 truncate text-[10.5px] text-[var(--text-muted)]">
+                  {band.zoneLabel} · {band.desc}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Section>
+
       {/* 1. 실시간 영농 기상 체크 */}
       <Section
         title="실시간 영농 기상 체크"

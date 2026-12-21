@@ -241,6 +241,40 @@ export const HAMYANG_TRAILS: readonly TourismTrail[] = [
       { name: "유림 화촌", lat: 35.466663, lng: 127.791818, eleM: 225 },
     ],
   },
+  {
+    id: "chilseon-ridge",
+    name: "지리산 칠선계곡 ~ 천왕봉",
+    distanceKm: 9.7,
+    duration: "약 6시간 30분",
+    difficulty: "어려움",
+    color: "#0f766e",
+    desc: "한국 3대 계곡 칠선 원시림에서 비선담·천왕샘을 지나 지리산 최고봉(1,915m)에 오르는 대표 종주 코스",
+    waypoints: [
+      { name: "추성마을", lat: 35.389438, lng: 127.696191, eleM: 510 },
+      { name: "선녀탕", lat: 35.3775, lng: 127.7024, eleM: 760 },
+      { name: "비선담", lat: 35.3672, lng: 127.7082, eleM: 940 },
+      { name: "칠선폭포", lat: 35.3568, lng: 127.7165, eleM: 1230 },
+      { name: "마폭포", lat: 35.3485, lng: 127.7215, eleM: 1470 },
+      { name: "천왕샘", lat: 35.3418, lng: 127.7268, eleM: 1740 },
+      { name: "천왕봉", lat: 35.337216, lng: 127.730998, eleM: 1915 },
+    ],
+  },
+  {
+    id: "jianjae-odojae",
+    name: "지안재 12굽이 ~ 오도재 지리산제일문",
+    distanceKm: 5.4,
+    duration: "드라이브 15분 · 도보 2시간",
+    difficulty: "보통",
+    color: "#d97706",
+    desc: "한국의 아름다운 길 100선 S자 굽이길을 지나 지리산 천왕봉 조망 명소 오도재 제일문에 닿는 관문 코스",
+    waypoints: [
+      { name: "구룡마을", lat: 35.4758, lng: 127.7042, eleM: 310 },
+      { name: "지안재 12굽이", lat: 35.472859, lng: 127.702671, eleM: 430 },
+      { name: "지안재 쉼터", lat: 35.4652, lng: 127.7019, eleM: 520 },
+      { name: "오도재 중턱", lat: 35.4558, lng: 127.7014, eleM: 655 },
+      { name: "지리산제일문", lat: 35.444514, lng: 127.700303, eleM: 773 },
+    ],
+  },
 ];
 
 export const CHILSEON_RESERVATION_GUIDE = {

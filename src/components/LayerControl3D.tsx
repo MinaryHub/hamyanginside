@@ -54,7 +54,14 @@ const SEASON_OPTIONS: { id: HamyangSeason; label: string }[] = [
   { id: "winter", label: "겨울" },
 ];
 
-const EXTRA_LAYER_IDS: PublicLayerId[] = ["buildings", "terrain", "weatherFx", "dong3d", "factories"];
+const EXTRA_LAYER_IDS: PublicLayerId[] = [
+  "buildings",
+  "terrain",
+  "jirisanSansam",
+  "weatherFx",
+  "dong3d",
+  "factories",
+];
 
 /**
  * 지도 표시 설정 팝오버.

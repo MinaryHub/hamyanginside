@@ -261,6 +261,18 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 11c0-3.5 3-6 8-6 0 4.5-3 6.5-8 6Z" />
     </>
   ),
+  ginseng: (
+    <>
+      <path d="M12 21v-10" />
+      <circle cx="12" cy="6.2" r="1.4" />
+      <circle cx="9.6" cy="7.6" r="1.2" />
+      <circle cx="14.4" cy="7.6" r="1.2" />
+      <path d="M12 12.2c-3.2-.3-5.8-2.2-7-5.2 3.1.2 5.6 1.8 7 5.2Z" />
+      <path d="M12 12.2c3.2-.3 5.8-2.2 7-5.2-3.1.2-5.6 1.8-7 5.2Z" />
+      <path d="M12 14.5c-2.6.1-4.8 1.2-6.2 3.2 2.4.2 4.6-.7 6.2-3.2Z" />
+      <path d="M12 14.5c2.6.1 4.8 1.2 6.2 3.2-2.4.2-4.6-.7-6.2-3.2Z" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;
@@ -295,6 +307,7 @@ export const FILTER_ICON: Record<MapFilterId, IconName> = {
 export const LAYER_ICON: Record<PublicLayerId, IconName> = {
   buildings: "building",
   terrain: "mountain",
+  jirisanSansam: "ginseng",
   weatherFx: "cloudSun",
   flights: "plane",
   dong3d: "layers",
@@ -311,9 +324,12 @@ export const LAYER_ICON: Record<PublicLayerId, IconName> = {
 export const PRESET_ICON: Record<string, IconName> = {
   city: "map",
   sangnim: "waves",
+  terminal: "bus",
   anui: "city",
   gaepyeong: "landmark",
   daebongsan: "mountain",
+  odojae: "mountain",
+  jianjae: "waves",
   baekmudong: "mountain",
 };
 

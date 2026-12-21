@@ -452,6 +452,7 @@ export const MAP_FILTER_MAP = Object.fromEntries(
 export type PublicLayerId =
   | "buildings"
   | "terrain"
+  | "jirisanSansam"
   | "weatherFx"
   | "flights"
   | "dong3d"
@@ -494,6 +495,15 @@ export const PUBLIC_LAYERS: PublicLayerMeta[] = [
     color: "#0d9488",
     source: "SRTM 고도 DEM",
     desc: "지리산·덕유산·대봉산 3D 산악 지형",
+  },
+  {
+    id: "jirisanSansam",
+    label: "지리산·산양삼",
+    shortLabel: "지리산·산삼",
+    emoji: "🌿",
+    color: "#b45309",
+    source: "SGIS · 임업진흥원 · 함양군",
+    desc: "지리산 주능선·천왕봉 조망선·산양삼 생육 벨트·3D 상징물",
   },
   {
     id: "weatherFx",
@@ -599,6 +609,7 @@ export const PUBLIC_LAYERS: PublicLayerMeta[] = [
 export const DEFAULT_LAYERS_3D: PublicLayerState = {
   buildings: true,
   terrain: true,
+  jirisanSansam: true,
   weatherFx: true,
   flights: true,
   dong3d: false,
@@ -708,13 +719,33 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   },
   {
     id: "daebongsan",
-    label: "대봉산 휴양밸리",
+    label: "대봉산 산삼모노레일",
     emoji: "🚡",
-    lat: 35.6037,
-    lng: 127.6955,
-    zoom: 13.6,
-    pitch: 56,
-    bearing: 24,
+    lat: 35.6015,
+    lng: 127.6942,
+    zoom: 14.3,
+    pitch: 58,
+    bearing: -145,
+  },
+  {
+    id: "odojae",
+    label: "오도재·지리산제일문",
+    emoji: "🏔️",
+    lat: 35.4445,
+    lng: 127.7003,
+    zoom: 14.6,
+    pitch: 62,
+    bearing: 168,
+  },
+  {
+    id: "jianjae",
+    label: "지안재 12굽이",
+    emoji: "🛣️",
+    lat: 35.4728,
+    lng: 127.7027,
+    zoom: 15.6,
+    pitch: 58,
+    bearing: 175,
   },
   {
     id: "baekmudong",

@@ -402,7 +402,7 @@ export const HAMYANG_SCENIC_PEAKS: readonly ScenicPeak[] = [
   { id: "peak-beophwa", name: "법화산", eleM: 993, lat: 35.4485, lng: 127.761, kind: "peak" },
   { id: "peak-odojae", name: "오도재", eleM: 773, lat: 35.444514, lng: 127.700303, kind: "peak" },
   { id: "peak-yuksim", name: "육십령", eleM: 734, lat: 35.718546, lng: 127.661132, kind: "peak" },
-  { id: "peak-jirisan", name: "지리산 · 백무동", eleM: 1915, lat: 35.335, lng: 127.705, kind: "peak" },
+  { id: "peak-jirisan", name: "지리산 백무동", eleM: 650, lat: 35.3509, lng: 127.6781, kind: "valley" },
   { id: "val-sangnim", name: "천년숲 상림", eleM: 185, lat: 35.527705, lng: 127.717528, kind: "valley" },
   { id: "val-hwarimdong", name: "화림동 계곡", eleM: 300, lat: 35.6245, lng: 127.758, kind: "valley" },
   { id: "val-eomcheon", name: "엄천강 · 지리산 계곡", eleM: 280, lat: 35.424, lng: 127.744, kind: "valley" },
@@ -449,6 +449,14 @@ export const VALLEY_MIST_ANCHORS: readonly ValleyMistAnchor[] = [
   { id: "mist-hwarimdong", name: "화림동 계곡", lat: 35.6265, lng: 127.752, scale: 1.05, alpha: 0.72 },
   { id: "mist-yongchu", name: "용추계곡", lat: 35.6871, lng: 127.7639, scale: 1.1, alpha: 0.8 },
   { id: "mist-daebong", name: "대봉산 능선", lat: 35.6037, lng: 127.6955, scale: 1.2, alpha: 0.86 },
+];
+
+/** 일출·새벽 골짜기에 층층이 깔리는 지리산·대봉산 운해(Sea of Clouds) 앵커 */
+export const SEA_OF_CLOUDS_ANCHORS: readonly ValleyMistAnchor[] = [
+  { id: "cloud-odojae-south", name: "오도재 남측 계곡", lat: 35.432, lng: 127.698, scale: 1.35, alpha: 0.92 },
+  { id: "cloud-macheon-eomcheon", name: "마천 엄천강", lat: 35.402, lng: 127.676, scale: 1.5, alpha: 0.88 },
+  { id: "cloud-chilseon-baekmu", name: "칠선·백무동", lat: 35.365, lng: 127.688, scale: 1.4, alpha: 0.95 },
+  { id: "cloud-daebong-valley", name: "대봉산 골짜기", lat: 35.595, lng: 127.71, scale: 1.25, alpha: 0.8 },
 ];
 
 const RAD = Math.PI / 180;

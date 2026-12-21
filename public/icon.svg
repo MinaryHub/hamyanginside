@@ -26,5 +26,15 @@
   <path d="M14 101 Q46 88 76 100 T116 94 L116 112 Q94 122 64 122 Q34 122 14 112 Z" fill="url(#river)" opacity="0.9" />
   <circle cx="32" cy="84" r="10" fill="#059669" />
   <circle cx="46" cy="87" r="8" fill="#10b981" />
+  <g transform="translate(36 66)">
+    <path d="M0 24 L0 2" stroke="#dcfce7" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M0 14 C-9 13 -14.5 7 -17 1 C-9.5 1.8 -3.5 5.8 0 14 Z" fill="#fef3c7" />
+    <path d="M0 14 C9 13 14.5 7 17 1 C9.5 1.8 3.5 5.8 0 14 Z" fill="#fef3c7" />
+    <path d="M0 19 C-7 19 -12 21 -14 25 C-8.2 25 -3 22.8 0 19 Z" fill="#fde68a" />
+    <path d="M0 19 C7 19 12 21 14 25 C8.2 25 3 22.8 0 19 Z" fill="#fde68a" />
+    <circle cx="0" cy="-2" r="4" fill="#dc2626" />
+    <circle cx="-4.8" cy="1.2" r="3.2" fill="#ef4444" />
+    <circle cx="4.8" cy="1.2" r="3.2" fill="#ef4444" />
+  </g>
   <rect x="4" y="4" width="120" height="120" rx="28" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="2" />
 </svg>

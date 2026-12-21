@@ -47,6 +47,19 @@ export default function Map3DLegend({
     });
   }
 
+  if (layers.jirisanSansam) {
+    sections.push({
+      key: "jirisanSansam",
+      title: "지리산·산양삼",
+      items: [
+        { color: "#0f766e", label: "주능선·백두대간", shape: "bar" },
+        { color: "#f59e0b", label: "천왕봉 조망선", shape: "bar" },
+        { color: "#d97706", label: "산양삼 생육 벨트", shape: "dot" },
+        { color: "#dc2626", label: "대봉산 3D 모노레일", shape: "dot" },
+      ],
+    });
+  }
+
   if (layers.transit) {
     sections.push({
       key: "transit",

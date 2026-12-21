@@ -17,7 +17,7 @@ import { DONG_BOUNDARIES } from "@/lib/dong-boundaries";
 import { DONG_POPULATION, density as calcDensity } from "@/lib/population";
 import { dongFor, isInsideHamyang } from "@/lib/geo";
 import { LEVEL_COLOR, type TrafficSegment } from "@/lib/traffic";
-import type { TourismTrail } from "@/lib/tourism";
+import type { TourismTrail, TrailWaypoint } from "@/lib/tourism";
 import { fadeSegments } from "@/lib/edgeFade";
 import { TRAFFIC_FADE_PROTOCOL, registerTrafficFadeProtocol } from "@/lib/trafficTileFade";
 import {
@@ -28,7 +28,12 @@ import {
   setNightBuildingLights,
   setNightLightsVisible,
 } from "@/lib/nightCity";
-import { buildFacadePatternExpr, registerFacadePatterns } from "@/lib/facades";
+import {
+  buildFacadePatternExpr,
+  registerFacadePatterns,
+  resolveFacadeZoomTier,
+  type FacadeZoomTier,
+} from "@/lib/facades";
 import {
   bearingDeg,
   collapseCenterlineForDisplay,
@@ -93,6 +98,16 @@ import {
   type HamyangSeason,
   type ResolvedSeason,
 } from "@/lib/scenery";
+import {
+  buildCheonwangbongSightlinesGeoJSON,
+  buildDaebongMonorailCars3D,
+  buildHamyangLandmarks3DGeoJSON,
+  buildJianjaeCurveGeoJSON,
+  buildMountainRidgesGeoJSON,
+  buildRidgePeaksGeoJSON,
+  buildSansamZonesGeoJSON,
+  sansamSeasonPalette,
+} from "@/lib/jirisanSansam";
 import {
   buildTrafficSpeedGrid,
   computeCalibratedBusPos,
@@ -572,6 +587,9 @@ const LAYER_ALIAS: Record<string, string> = {
   "places-selected": "places-points",
   "places-points-key": "places-points",
   "places-dots": "places-points",
+  "sansam-landmarks-labels": "sansam-landmarks-3d",
+  "sansam-zones-labels": "sansam-zones-pts",
+  "sansam-monorail-labels": "sansam-monorail-3d",
 };
 
 /**
@@ -738,6 +756,7 @@ export interface Map3DProps {
   busPaths: Record<string, RouteSegments>;
   trackedRoutePath?: RouteSegments | null;
   activeTrail?: TourismTrail | null;
+  highlightedTrailPoint?: TrailWaypoint | null;
   landmarks: LandmarkItem[];
   evStations: EvStation[];
   shelters: ShelterItem[];
@@ -927,6 +946,7 @@ export default function Map3D(props: Map3DProps) {
     busPaths,
     trackedRoutePath,
     activeTrail,
+    highlightedTrailPoint = null,
     landmarks,
     evStations,
     shelters,
@@ -968,6 +988,8 @@ export default function Map3D(props: Map3DProps) {
   const [overtureVersion, setOvertureVersion] = useState(0);
   /** 배경 지도를 마지막으로 어느 모드:계절 색으로 칠했는지 — 같으면 다시 칠하지 않는다 */
   const appliedBaseKeyRef = useRef<string | null>(null);
+  const patternZoomTierRef = useRef<FacadeZoomTier>(16);
+  const syncWallPatternRef = useRef<((tier: FacadeZoomTier) => void) | null>(null);
   const [mapInstance, setMapInstance] = useState<MlMap | null>(null);
   const readyRef = useRef(false);
   const ownViewRef = useRef<{ lat: number; lng: number; level: number } | null>(null);
@@ -1401,6 +1423,61 @@ export default function Map3D(props: Map3DProps) {
             type: "geojson",
             data: buildScenicPeaksGeoJSON(),
           });
+          const initSightlines = buildCheonwangbongSightlinesGeoJSON();
+          const initSansam = buildSansamZonesGeoJSON(initSeason);
+          const initLandmarks3d = buildHamyangLandmarks3DGeoJSON(
+            initSeason,
+            initMood,
+            latestRef.current.activeLayers.terrain && initSpec.terrain ? 4.2 : 0,
+          );
+          map.addSource("jirisan-ridges-src", {
+            type: "geojson",
+            data: buildMountainRidgesGeoJSON(),
+          });
+          map.addSource("jirisan-ridge-peaks-src", {
+            type: "geojson",
+            data: buildRidgePeaksGeoJSON(),
+          });
+          map.addSource("jirisan-sightlines-src", {
+            type: "geojson",
+            data: initSightlines.lines,
+          });
+          map.addSource("jirisan-sightline-labels-src", {
+            type: "geojson",
+            data: initSightlines.labels,
+          });
+          map.addSource("sansam-zones-poly-src", {
+            type: "geojson",
+            data: initSansam.polygons,
+          });
+          map.addSource("sansam-zones-pts-src", {
+            type: "geojson",
+            data: initSansam.points,
+          });
+          map.addSource("jianjae-curve-src", {
+            type: "geojson",
+            data: buildJianjaeCurveGeoJSON(),
+          });
+          map.addSource("sansam-landmarks-3d-src", {
+            type: "geojson",
+            data: initLandmarks3d.extrusions,
+          });
+          map.addSource("sansam-monorail-track-src", {
+            type: "geojson",
+            data: initLandmarks3d.tracks,
+          });
+          map.addSource("sansam-landmarks-label-src", {
+            type: "geojson",
+            data: initLandmarks3d.labels,
+          });
+          map.addSource("sansam-monorail-cars-src", {
+            type: "geojson",
+            data: emptyFC(),
+          });
+          map.addSource("sansam-monorail-labels-src", {
+            type: "geojson",
+            data: emptyFC(),
+          });
           map.addSource("hamyang-mask-src", { type: "geojson", data: buildMaskGeoJSON() });
           map.addSource("hamyang-border-src", { type: "geojson", data: buildCityBorderGeoJSON() });
           map.addSource("dong-polys-src", { type: "geojson", data: emptyFC() });
@@ -1411,6 +1488,7 @@ export default function Map3D(props: Map3DProps) {
           map.addSource("tracked-route-src", { type: "geojson", data: emptyFC() });
           map.addSource("tourism-trail-src", { type: "geojson", data: emptyFC() });
           map.addSource("tourism-trail-pts-src", { type: "geojson", data: emptyFC() });
+          map.addSource("tourism-trail-hover-src", { type: "geojson", data: emptyFC() });
           map.addSource("bus-routes-src", { type: "geojson", data: emptyFC() });
           map.addSource("vehicles-shadow-src", { type: "geojson", data: emptyFC() });
           map.addSource("vehicles-3d-src", { type: "geojson", data: emptyFC() });
@@ -1835,6 +1913,354 @@ export default function Map3D(props: Map3DProps) {
             },
           });
 
+          // ── 지리산 주능선 · 백두대간 · 천왕봉 조망선 · 함양산양삼(500~950m) 생육 벨트 · 3D 상징물 ──
+          const initJirisanVis = latestRef.current.activeLayers.jirisanSansam ? "visible" : "none";
+          const initSansamPal = sansamSeasonPalette(initMood, initSeason);
+          const initLabelHalo = applySeasonToMood(MOOD_SPECS[initMood], initSeason).base.labelHalo;
+
+          // 지형/건물 아래 레이어 (등고 벨트 · 주능선 · 조망선 · 지안재 S자 · 모노레일 궤도)
+          map.addLayer(
+            {
+              id: "sansam-zones-fill",
+              type: "fill",
+              source: "sansam-zones-poly-src",
+              minzoom: 9.4,
+              maxzoom: 14.5,
+              layout: { visibility: initJirisanVis },
+              paint: {
+                "fill-color": [
+                  "case",
+                  ["==", ["get", "tier"], "core"],
+                  initSansamPal.coreFill,
+                  initSansamPal.outerFill,
+                ],
+                "fill-opacity": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  9.4,
+                  ["case", ["==", ["get", "tier"], "core"], 0.24, 0.14],
+                  13.2,
+                  ["case", ["==", ["get", "tier"], "core"], 0.22, 0.12],
+                  14.5,
+                  0.04,
+                ],
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "sansam-zones-line",
+              type: "line",
+              source: "sansam-zones-poly-src",
+              minzoom: 9.4,
+              maxzoom: 14.8,
+              layout: { visibility: initJirisanVis, "line-join": "round" },
+              paint: {
+                "line-color": initSansamPal.lineColor,
+                "line-width": ["case", ["==", ["get", "tier"], "core"], 1.8, 1.2],
+                "line-dasharray": [3, 2],
+                "line-opacity": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  9.4,
+                  0.78,
+                  13.8,
+                  0.62,
+                  14.8,
+                  0.15,
+                ],
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "jirisan-ridges-glow",
+              type: "line",
+              source: "jirisan-ridges-src",
+              minzoom: 9.2,
+              maxzoom: 14.8,
+              layout: { visibility: initJirisanVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "kind"], "jirisan"],
+                  "#fbbf24",
+                  "#2dd4bf",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.2, 7.5, 13.5, 11],
+                "line-blur": 4,
+                "line-opacity": 0.42,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "jirisan-ridges-line",
+              type: "line",
+              source: "jirisan-ridges-src",
+              minzoom: 9.2,
+              maxzoom: 14.8,
+              layout: { visibility: initJirisanVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "kind"], "jirisan"],
+                  "#0f766e",
+                  "#115e59",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.2, 2.8, 13.5, 4.2],
+                "line-opacity": 0.94,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "jirisan-sightlines-line",
+              type: "line",
+              source: "jirisan-sightlines-src",
+              minzoom: 9.5,
+              maxzoom: 14.4,
+              layout: { visibility: initJirisanVis, "line-cap": "round" },
+              paint: {
+                "line-color": "#f59e0b",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.5, 1.8, 13.0, 2.6],
+                "line-dasharray": [4, 3],
+                "line-opacity": 0.85,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "jianjae-curve-glow",
+              type: "line",
+              source: "jianjae-curve-src",
+              minzoom: 12.2,
+              layout: { visibility: initJirisanVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": initMood === "night" || initMood === "sunset" ? "#fbbf24" : "#f59e0b",
+                "line-width": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  12.2,
+                  ["case", ["==", ["get", "kind"], "curve"], 5.5, 3.6],
+                  16,
+                  ["case", ["==", ["get", "kind"], "curve"], 13, 5],
+                ],
+                "line-blur": 4,
+                "line-opacity":
+                  initMood === "night"
+                    ? 0.82
+                    : initMood === "sunset"
+                      ? 0.68
+                      : ["case", ["==", ["get", "kind"], "curve"], 0.42, 0.22],
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "jianjae-curve-line",
+              type: "line",
+              source: "jianjae-curve-src",
+              minzoom: 12.2,
+              layout: { visibility: initJirisanVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": ["case", ["==", ["get", "kind"], "curve"], "#fef08a", "#f59e0b"],
+                "line-width": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  12.2,
+                  ["case", ["==", ["get", "kind"], "curve"], 2.2, 1.6],
+                  16,
+                  ["case", ["==", ["get", "kind"], "curve"], 4.4, 2.2],
+                ],
+                "line-opacity": ["case", ["==", ["get", "kind"], "curve"], 0.94, 0.56],
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "sansam-monorail-track",
+              type: "line",
+              source: "sansam-monorail-track-src",
+              minzoom: 12.2,
+              layout: { visibility: initJirisanVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": "#475569",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 12.2, 3.0, 15.5, 5.8],
+                "line-opacity": 0.92,
+              },
+            },
+            beforeBuildings,
+          );
+
+          // 3D 상징 랜드마크 & 실시간 대봉산 산삼모노레일 열차 (지형·건물 위)
+          map.addLayer({
+            id: "sansam-landmarks-3d",
+            type: "fill-extrusion",
+            source: "sansam-landmarks-3d-src",
+            minzoom: 12.2,
+            layout: { visibility: initJirisanVis },
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": ["get", "base"],
+              "fill-extrusion-height": ["get", "height"],
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.98,
+            },
+          });
+          map.addLayer({
+            id: "sansam-monorail-3d",
+            type: "fill-extrusion",
+            source: "sansam-monorail-cars-src",
+            minzoom: 12.2,
+            layout: { visibility: initJirisanVis },
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": ["get", "base"],
+              "fill-extrusion-height": ["get", "height"],
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.99,
+            },
+          });
+          map.addLayer({
+            id: "sansam-zones-pts",
+            type: "circle",
+            source: "sansam-zones-pts-src",
+            minzoom: 10.4,
+            maxzoom: 13.8,
+            layout: { visibility: initJirisanVis },
+            paint: {
+              "circle-color": initSansamPal.badgeBg,
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 10.4, 4.5, 13.2, 6],
+              "circle-stroke-color": "#fef3c7",
+              "circle-stroke-width": 2,
+            },
+          });
+          map.addLayer({
+            id: "sansam-zones-labels",
+            type: "symbol",
+            source: "sansam-zones-pts-src",
+            minzoom: 10.4,
+            maxzoom: 13.8,
+            layout: {
+              visibility: initJirisanVis,
+              "text-field": ["get", "shortLabel"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 10.4, 10.5, 13, 11.5],
+              "text-offset": [0, 1.0],
+              "text-anchor": "top",
+              "text-line-height": 1.15,
+              "text-allow-overlap": false,
+              "text-padding": 4,
+            },
+            paint: {
+              "text-color": initSansamPal.lineColor,
+              "text-halo-color": initLabelHalo,
+              "text-halo-width": 2.0,
+            },
+          });
+          map.addLayer({
+            id: "jirisan-ridge-peaks-label",
+            type: "symbol",
+            source: "jirisan-ridge-peaks-src",
+            minzoom: 9.5,
+            maxzoom: 14.5,
+            layout: {
+              visibility: initJirisanVis,
+              "text-field": ["get", "label"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                9.5,
+                ["case", ["get", "major"], 12.5, 10.2],
+                13,
+                ["case", ["get", "major"], 14.5, 11.2],
+              ],
+              "text-allow-overlap": false,
+              "text-padding": 5,
+            },
+            paint: {
+              "text-color": ["case", ["get", "major"], "#0f766e", "#1e3a34"],
+              "text-halo-color": initLabelHalo,
+              "text-halo-width": 2.2,
+            },
+          });
+          map.addLayer({
+            id: "jirisan-sightline-labels",
+            type: "symbol",
+            source: "jirisan-sightline-labels-src",
+            minzoom: 10.2,
+            maxzoom: 13.8,
+            layout: {
+              visibility: initJirisanVis,
+              "text-field": ["get", "label"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": 10.5,
+              "text-allow-overlap": false,
+              "text-padding": 4,
+            },
+            paint: {
+              "text-color": "#b45309",
+              "text-halo-color": initLabelHalo,
+              "text-halo-width": 2.0,
+            },
+          });
+          map.addLayer({
+            id: "sansam-landmarks-labels",
+            type: "symbol",
+            source: "sansam-landmarks-label-src",
+            minzoom: 12.4,
+            layout: {
+              visibility: initJirisanVis,
+              "text-field": ["get", "label"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 12.4, 11, 15.5, 12.5],
+              "text-offset": [0, -1.6],
+              "text-anchor": "bottom",
+              "text-allow-overlap": false,
+              "text-padding": 5,
+            },
+            paint: {
+              "text-color": "#78350f",
+              "text-halo-color": "#fef3c7",
+              "text-halo-width": 2.2,
+            },
+          });
+          map.addLayer({
+            id: "sansam-monorail-labels",
+            type: "symbol",
+            source: "sansam-monorail-labels-src",
+            minzoom: 13.2,
+            layout: {
+              visibility: initJirisanVis,
+              "text-field": ["get", "label"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": 10.5,
+              "text-offset": [0, -1.4],
+              "text-anchor": "bottom",
+              "text-allow-overlap": false,
+              "text-padding": 3,
+            },
+            paint: {
+              "text-color": "#ffffff",
+              "text-halo-color": "#b91c1c",
+              "text-halo-width": 2.2,
+            },
+          });
+
           // Overture 건축물 데이터 주입 및 함양 경계 내부 openmaptiles 중복 건물 제거(Z-fighting 차단)
           let overtureFallbackActive = false;
           overturePromise.then((decoded) => {
@@ -2180,6 +2606,29 @@ export default function Map3D(props: Map3DProps) {
               "text-color": "#0f172a",
               "text-halo-color": "#ffffff",
               "text-halo-width": 2.2,
+            },
+          });
+          map.addLayer({
+            id: "tourism-trail-hover-ring",
+            type: "circle",
+            source: "tourism-trail-hover-src",
+            paint: {
+              "circle-radius": 14,
+              "circle-color": ["coalesce", ["get", "color"], "#f59e0b"],
+              "circle-opacity": 0.28,
+              "circle-stroke-color": ["coalesce", ["get", "color"], "#f59e0b"],
+              "circle-stroke-width": 2.2,
+            },
+          });
+          map.addLayer({
+            id: "tourism-trail-hover-dot",
+            type: "circle",
+            source: "tourism-trail-hover-src",
+            paint: {
+              "circle-radius": 6.5,
+              "circle-color": "#ffffff",
+              "circle-stroke-color": ["coalesce", ["get", "color"], "#f59e0b"],
+              "circle-stroke-width": 3,
             },
           });
 
@@ -2819,6 +3268,9 @@ export default function Map3D(props: Map3DProps) {
             "shelters-labels",
             "currency-points",
             "currency-clusters",
+            "sansam-monorail-3d",
+            "sansam-landmarks-3d",
+            "sansam-zones-pts",
             "factories-points",
             "factories-clusters",
           ];
@@ -2990,6 +3442,33 @@ export default function Map3D(props: Map3DProps) {
                 title: String(propsObj.name ?? ""),
                 subtitle: propsObj.subtitle ? String(propsObj.subtitle) : undefined,
                 accent: typeof propsObj.accent === "string" ? propsObj.accent : undefined,
+              });
+            } else if (lid === "sansam-monorail-3d") {
+              setHoverTip({
+                x,
+                y,
+                title: String(propsObj.name ?? "대봉산 산삼모노레일"),
+                subtitle: "대봉산 능선 순환 모노레일 운행 중 · 클릭해 상세 보기",
+                accent: "#dc2626",
+              });
+            } else if (lid === "sansam-landmarks-3d") {
+              setHoverTip({
+                x,
+                y,
+                title: String(propsObj.name ?? "함양 상징 랜드마크"),
+                subtitle: propsObj.desc ? String(propsObj.desc) : "클릭해 상세 안내 보기",
+                accent: "#b45309",
+              });
+            } else if (lid === "sansam-zones-pts") {
+              const farms = Number(propsObj.farms ?? 0);
+              const ele = String(propsObj.eleRange ?? "");
+              const stg = String(propsObj.seasonStage ?? "");
+              setHoverTip({
+                x,
+                y,
+                title: String(propsObj.name ?? "함양 산양삼 생육 벨트"),
+                subtitle: `${ele} · ${farms}임가${stg ? ` · ${stg}` : ""}`,
+                accent: "#d97706",
               });
             } else if (lid === "aircraft-icons") {
               const airline = String(propsObj.airline ?? "");
@@ -3231,6 +3710,21 @@ export default function Map3D(props: Map3DProps) {
               if (found) p.onSelectCurrency?.(found);
               return;
             }
+            if (
+              lid === "sansam-monorail-3d" ||
+              lid === "sansam-landmarks-3d" ||
+              lid === "sansam-zones-pts"
+            ) {
+              const lat = Number(propsObj.lat ?? e.lngLat.lat);
+              const lng = Number(propsObj.lng ?? e.lngLat.lng);
+              p.onSelectLandmark?.({
+                name: String(propsObj.name ?? "함양 상징 명소"),
+                desc: String(propsObj.desc ?? ""),
+                lat,
+                lng,
+              });
+              return;
+            }
             if (lid === "factories-points") {
               const found = p.factories.find((x) => x.name === propsObj.name);
               if (found) p.onSelectFactory?.(found);
@@ -3358,12 +3852,24 @@ export default function Map3D(props: Map3DProps) {
             });
           };
 
+          patternZoomTierRef.current = resolveFacadeZoomTier(map.getZoom());
+          const syncFacadeZoomTier = () => {
+            if (!map) return;
+            const nextTier = resolveFacadeZoomTier(map.getZoom());
+            if (nextTier !== patternZoomTierRef.current) {
+              patternZoomTierRef.current = nextTier;
+              syncWallPatternRef.current?.(nextTier);
+            }
+          };
+          map.on("zoom", syncFacadeZoomTier);
           map.on("moveend", () => {
+            syncFacadeZoomTier();
             if (solvingCameraRef.current) return;
             reportBounds();
             reportPose();
           });
           map.on("zoomend", () => {
+            syncFacadeZoomTier();
             if (solvingCameraRef.current) return;
             renderVehiclesRef.current?.();
           });
@@ -3456,11 +3962,13 @@ export default function Map3D(props: Map3DProps) {
 
     const terrainOn = p.activeLayers.terrain && spec.terrain;
     const terrainLiftM = terrainOn ? 4.2 : 0;
+    // 건물은 실제 높이 대비 과도한 층수 왜곡을 막기 위해 최소 여유고(+0.8m)만 두고,
+    // 경사면 산림·상징 조형물은 terrainLiftM(+4.2m)를 그대로 유지한다.
+    const buildingTerrainLiftM = terrainOn ? 0.8 : 0;
+    const zoomTier = resolveFacadeZoomTier(map.getZoom());
+    patternZoomTierRef.current = zoomTier;
 
     // 3) 3D 건물 가시성 · 줌 임계값 · 조명별 건축 팔레트
-    // MapLibre 는 건물 중심점(centroid) 고도 하나를 기준으로 지붕 높이를 계산한다.
-    // 경사면 넓은 건물(시청·도서관·학교 등)이 오르막 지형에 파묻히지 않도록
-    // 3D 지형 활성 시 지붕 여유고(+3.5m)를 두고 바닥 base=0 으로 -10m 스커트를 유지한다.
     if (map.getLayer("hamyang-buildings-3d")) {
       map.setLayoutProperty(
         "hamyang-buildings-3d",
@@ -3469,9 +3977,9 @@ export default function Map3D(props: Map3DProps) {
       );
       map.setLayerZoomRange("hamyang-buildings-3d", spec.buildingMinZoom, 24);
       const targetHeight: ExpressionSpecification =
-        terrainLiftM > 0
-          ? ["+", ["max", ["coalesce", ["get", "render_height"], 10], 8], terrainLiftM]
-          : ["max", ["coalesce", ["get", "render_height"], 10], 6];
+        buildingTerrainLiftM > 0
+          ? ["+", ["max", ["coalesce", ["get", "render_height"], 10], 4], buildingTerrainLiftM]
+          : ["max", ["coalesce", ["get", "render_height"], 10], 4];
       const hExpr: ExpressionSpecification = [
         "interpolate",
         ["linear"],
@@ -3528,9 +4036,9 @@ export default function Map3D(props: Map3DProps) {
       );
       map.setLayerZoomRange("hamyang-overture-buildings-3d", spec.buildingMinZoom, 24);
       const ovHeight: ExpressionSpecification =
-        terrainLiftM > 0
-          ? ["+", ["max", ["coalesce", ["get", "h"], 9], 5], terrainLiftM]
-          : ["max", ["coalesce", ["get", "h"], 9], 4];
+        buildingTerrainLiftM > 0
+          ? ["+", ["max", ["coalesce", ["get", "h"], 9], 3.5], buildingTerrainLiftM]
+          : ["max", ["coalesce", ["get", "h"], 9], 3.5];
       map.setPaintProperty("hamyang-overture-buildings-3d", "fill-extrusion-height", [
         "interpolate",
         ["linear"],
@@ -3561,21 +4069,27 @@ export default function Map3D(props: Map3DProps) {
         buildArchitecturalColorExpr(moodSpec.id),
       );
       // 벽 무늬 (무늬가 있으면 색 대신 무늬로 칠한다)
-      //   야경    창문 불빛
+      //   야경    창문 불빛 (z14~z18 실높이 비례 타일)
       //   낮·노을 용도별 외벽 (절전 화질에서는 단색 모형 그대로)
       const nightWindows = moodSpec.id === "night";
       const facades =
         (moodSpec.id === "day" || moodSpec.id === "sunset") && spec.id !== "low";
       const wallPattern = nightWindows || facades;
-      map.setPaintProperty(
-        "hamyang-overture-buildings-3d",
-        "fill-extrusion-pattern",
-        nightWindows
-          ? buildNightWindowPatternExpr(p.avgFloorHeightM)
-          : facades
-            ? buildFacadePatternExpr(p.avgFloorHeightM)
-            : undefined,
-      );
+      const applyPatternForTier = (tier: FacadeZoomTier) => {
+        if (!map.getLayer("hamyang-overture-buildings-3d")) return;
+        const latestAvg = latestRef.current.avgFloorHeightM;
+        map.setPaintProperty(
+          "hamyang-overture-buildings-3d",
+          "fill-extrusion-pattern",
+          nightWindows
+            ? buildNightWindowPatternExpr(latestAvg, tier)
+            : facades
+              ? buildFacadePatternExpr(latestAvg, tier)
+              : undefined,
+        );
+      };
+      syncWallPatternRef.current = applyPatternForTier;
+      applyPatternForTier(zoomTier);
       if (map.getLayer("hamyang-overture-roof-cap")) {
         map.setLayoutProperty(
           "hamyang-overture-roof-cap",
@@ -3600,7 +4114,7 @@ export default function Map3D(props: Map3DProps) {
           v,
         ];
         map.setPaintProperty("hamyang-overture-roof-cap", "fill-extrusion-height", grow(["+", ovHeight, 0.15]));
-        map.setPaintProperty("hamyang-overture-roof-cap", "fill-extrusion-base", grow(["-", ovHeight, 0.6]));
+        map.setPaintProperty("hamyang-overture-roof-cap", "fill-extrusion-base", grow(["-", ovHeight, 0.45]));
       }
       // 트윈은 살짝 비치는 유리 매스로
       map.setPaintProperty(
@@ -3619,15 +4133,15 @@ export default function Map3D(props: Map3DProps) {
       map.setPaintProperty(
         "hamyang-overture-roofs-3d",
         "fill-extrusion-base",
-        terrainLiftM > 0
-          ? ["+", ["coalesce", ["get", "base"], 22], terrainLiftM]
+        buildingTerrainLiftM > 0
+          ? ["+", ["coalesce", ["get", "base"], 22], buildingTerrainLiftM]
           : ["coalesce", ["get", "base"], 22],
       );
       map.setPaintProperty(
         "hamyang-overture-roofs-3d",
         "fill-extrusion-height",
-        terrainLiftM > 0
-          ? ["+", ["coalesce", ["get", "h"], 24.5], terrainLiftM]
+        buildingTerrainLiftM > 0
+          ? ["+", ["coalesce", ["get", "h"], 24.5], buildingTerrainLiftM]
           : ["coalesce", ["get", "h"], 24.5],
       );
       map.setPaintProperty(
@@ -3786,9 +4300,9 @@ export default function Map3D(props: Map3DProps) {
       map.setPaintProperty(
         "hamyang-building-hover",
         "fill-extrusion-height",
-        terrainLiftM > 0
-          ? ["+", ["max", ["coalesce", ["get", "height"], 11], 8], terrainLiftM + 0.4]
-          : ["coalesce", ["get", "height"], 11],
+        buildingTerrainLiftM > 0
+          ? ["+", ["max", ["coalesce", ["get", "height"], 11], 3.5], buildingTerrainLiftM + 0.35]
+          : ["max", ["coalesce", ["get", "height"], 11], 3.5],
       );
       map.setPaintProperty(
         "hamyang-building-hover",
@@ -3800,9 +4314,9 @@ export default function Map3D(props: Map3DProps) {
       map.setPaintProperty(
         "hamyang-building-picked",
         "fill-extrusion-height",
-        terrainLiftM > 0
-          ? ["+", ["max", ["coalesce", ["get", "height"], 12], 8], terrainLiftM + 0.6]
-          : ["coalesce", ["get", "height"], 12],
+        buildingTerrainLiftM > 0
+          ? ["+", ["max", ["coalesce", ["get", "height"], 12], 3.5], buildingTerrainLiftM + 0.55]
+          : ["max", ["coalesce", ["get", "height"], 12], 3.5],
       );
       map.setPaintProperty(
         "hamyang-building-picked",
@@ -3876,6 +4390,94 @@ export default function Map3D(props: Map3DProps) {
     if (map.getLayer("hamyang-scenic-peaks-label")) {
       map.setPaintProperty("hamyang-scenic-peaks-label", "text-color", moodSpec.base.placeText);
       map.setPaintProperty("hamyang-scenic-peaks-label", "text-halo-color", moodSpec.base.labelHalo);
+    }
+
+    // 3-3) 지리산 주능선 · 천왕봉 조망선 · 산양삼 생육 벨트 · 3D 상징물 가시성/계절/조명 동기화
+    const jirisanVis = p.activeLayers.jirisanSansam ? "visible" : "none";
+    const jirisanLayerIds = [
+      "sansam-zones-fill",
+      "sansam-zones-line",
+      "jirisan-ridges-glow",
+      "jirisan-ridges-line",
+      "jirisan-sightlines-line",
+      "jianjae-curve-glow",
+      "jianjae-curve-line",
+      "sansam-monorail-track",
+      "sansam-landmarks-3d",
+      "sansam-monorail-3d",
+      "sansam-zones-pts",
+      "sansam-zones-labels",
+      "jirisan-ridge-peaks-label",
+      "jirisan-sightline-labels",
+      "sansam-landmarks-labels",
+      "sansam-monorail-labels",
+    ];
+    for (const lid of jirisanLayerIds) {
+      if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", jirisanVis);
+    }
+    if (p.activeLayers.jirisanSansam) {
+      const sPal = sansamSeasonPalette(moodSpec.id, resolvedSeason);
+      const sData = buildSansamZonesGeoJSON(resolvedSeason);
+      const lData = buildHamyangLandmarks3DGeoJSON(resolvedSeason, moodSpec.id, terrainLiftM);
+      const sPolySrc = map.getSource("sansam-zones-poly-src") as GeoJSONSource | undefined;
+      const sPtsSrc = map.getSource("sansam-zones-pts-src") as GeoJSONSource | undefined;
+      const l3dSrc = map.getSource("sansam-landmarks-3d-src") as GeoJSONSource | undefined;
+      if (sPolySrc) sPolySrc.setData(sData.polygons);
+      if (sPtsSrc) sPtsSrc.setData(sData.points);
+      if (l3dSrc) l3dSrc.setData(lData.extrusions);
+
+      if (map.getLayer("sansam-zones-fill")) {
+        map.setPaintProperty("sansam-zones-fill", "fill-color", [
+          "case",
+          ["==", ["get", "tier"], "core"],
+          sPal.coreFill,
+          sPal.outerFill,
+        ]);
+      }
+      if (map.getLayer("sansam-zones-line")) {
+        map.setPaintProperty("sansam-zones-line", "line-color", sPal.lineColor);
+      }
+      if (map.getLayer("sansam-zones-pts")) {
+        map.setPaintProperty("sansam-zones-pts", "circle-color", sPal.badgeBg);
+      }
+      if (map.getLayer("sansam-zones-labels")) {
+        map.setPaintProperty("sansam-zones-labels", "text-color", sPal.lineColor);
+        map.setPaintProperty("sansam-zones-labels", "text-halo-color", moodSpec.base.labelHalo);
+      }
+      if (map.getLayer("jirisan-ridge-peaks-label")) {
+        map.setPaintProperty(
+          "jirisan-ridge-peaks-label",
+          "text-color",
+          moodSpec.id === "night" || moodSpec.id === "twin"
+            ? ["case", ["get", "major"], "#5eead4", "#cbd5e1"]
+            : ["case", ["get", "major"], "#0f766e", "#1e3a34"],
+        );
+        map.setPaintProperty("jirisan-ridge-peaks-label", "text-halo-color", moodSpec.base.labelHalo);
+      }
+      if (map.getLayer("jirisan-sightline-labels")) {
+        map.setPaintProperty(
+          "jirisan-sightline-labels",
+          "text-color",
+          moodSpec.id === "night" || moodSpec.id === "twin" ? "#fcd34d" : "#b45309",
+        );
+        map.setPaintProperty("jirisan-sightline-labels", "text-halo-color", moodSpec.base.labelHalo);
+      }
+      if (map.getLayer("jianjae-curve-glow")) {
+        map.setPaintProperty(
+          "jianjae-curve-glow",
+          "line-color",
+          moodSpec.id === "night" || moodSpec.id === "sunset" ? "#fbbf24" : "#f59e0b",
+        );
+        map.setPaintProperty(
+          "jianjae-curve-glow",
+          "line-opacity",
+          moodSpec.id === "night"
+            ? 0.85
+            : moodSpec.id === "sunset"
+              ? 0.68
+              : ["case", ["==", ["get", "kind"], "curve"], 0.42, 0.22],
+        );
+      }
     }
 
     // 4) 산악 3D 지형(Terrain) & 음영(Hillshade)
@@ -4153,6 +4755,26 @@ export default function Map3D(props: Map3DProps) {
               },
               geometry: { type: "Point", coordinates: [wp.lng, wp.lat] },
             })),
+          }
+        : emptyFC(),
+    );
+    const hoverWp = p.highlightedTrailPoint;
+    setSrc(
+      "tourism-trail-hover-src",
+      hoverWp
+        ? {
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                properties: {
+                  name: hoverWp.name,
+                  eleM: hoverWp.eleM,
+                  color: trail?.color ?? "#f59e0b",
+                },
+                geometry: { type: "Point", coordinates: [hoverWp.lng, hoverWp.lat] },
+              },
+            ],
           }
         : emptyFC(),
     );
@@ -4791,6 +5413,24 @@ export default function Map3D(props: Map3DProps) {
       if (extrudeSrc) extrudeSrc.setData({ type: "FeatureCollection", features: batch.extrusions });
       if (labelSrc) labelSrc.setData({ type: "FeatureCollection", features: batch.labels });
 
+      // ── 대봉산 산삼모노레일 3D 열차 순환 애니메이션 ──
+      const monorailZoom = m.getZoom();
+      const monorailVisible = Boolean(cur.activeLayers.jirisanSansam && monorailZoom >= 12.0);
+      const monoCarsSrc = m.getSource("sansam-monorail-cars-src") as GeoJSONSource | undefined;
+      const monoLabelsSrc = m.getSource("sansam-monorail-labels-src") as GeoJSONSource | undefined;
+      if (monorailVisible) {
+        const monoZoomScale = Math.max(0.9, Math.min(2.2, Math.pow(2, 15.2 - monorailZoom) * 0.92));
+        const monorailBaseLift =
+          cur.activeLayers.terrain && resolveQuality(cur.quality).terrain ? 4.2 * 0.55 : 0;
+        const mono = buildDaebongMonorailCars3D(frameWallMs, monoZoomScale, monorailBaseLift);
+        if (monoCarsSrc) monoCarsSrc.setData(mono.extrusions);
+        if (monoLabelsSrc) monoLabelsSrc.setData(mono.labels);
+        anyBusMoving = true;
+      } else {
+        if (monoCarsSrc) monoCarsSrc.setData(emptyFC());
+        if (monoLabelsSrc) monoLabelsSrc.setData(emptyFC());
+      }
+
       // ── 함양군 관내 상공 실시간 항공기 60fps 항적 보간 + 고도 그림자 시차 렌더 ──
       const trailFeatures: GeoJSON.Feature[] = [];
       const airShadowFeatures: GeoJSON.Feature[] = [];
@@ -4894,33 +5534,14 @@ export default function Map3D(props: Map3DProps) {
       return anyBusMoving || liveFlights.length > 0;
     };
 
-    renderVehiclesRef.current = () => {
-      renderVehiclesFrame(performance.now());
-    };
-
-    // 즉시 1프레임 갱신
-    const initiallyMoving = renderVehiclesFrame(now);
-    lastVehicleDrawRef.current = now;
-
-    const hasLiveFlights = Boolean(p.activeLayers.flights && (p.aircraft?.length ?? 0) > 0);
-
-    if (
-      (!p.activeLayers.transit && !hasLiveFlights) ||
-      (!initiallyMoving && !hasLiveFlights)
-    ) {
-      if (busRafRef.current != null) {
-        cancelAnimationFrame(busRafRef.current);
-        busRafRef.current = null;
-      }
-      return;
-    }
-
-    // 이동 중인 3D 버스 · 함양 상공 항공기가 있으면 GPU 애니메이션 루프 가동
-    if (busRafRef.current == null) {
+    const ensureLoop = () => {
+      if (busRafRef.current != null) return;
       const tick = (t: number) => {
         const cur = latestRef.current;
+        const mNow = mapRef.current;
         const flightsActive = Boolean(cur.activeLayers.flights && (cur.aircraft?.length ?? 0) > 0);
-        if ((!cur.activeLayers.transit && !flightsActive) || !readyRef.current) {
+        const monorailActive = Boolean(cur.activeLayers.jirisanSansam && mNow && mNow.getZoom() >= 12.0);
+        if ((!cur.activeLayers.transit && !flightsActive && !monorailActive) || !readyRef.current) {
           busRafRef.current = null;
           return;
         }
@@ -4932,10 +5553,39 @@ export default function Map3D(props: Map3DProps) {
         lastVehicleDrawRef.current = t;
         const stillMoving = renderVehiclesFrame(t);
         busRafRef.current =
-          stillMoving || flightsActive ? requestAnimationFrame(tick) : null;
+          stillMoving || flightsActive || monorailActive ? requestAnimationFrame(tick) : null;
       };
       busRafRef.current = requestAnimationFrame(tick);
+    };
+
+    renderVehiclesRef.current = () => {
+      const moving = renderVehiclesFrame(performance.now());
+      if (moving && busRafRef.current == null) {
+        lastVehicleDrawRef.current = performance.now();
+        ensureLoop();
+      }
+    };
+
+    // 즉시 1프레임 갱신
+    const initiallyMoving = renderVehiclesFrame(now);
+    lastVehicleDrawRef.current = now;
+
+    const hasLiveFlights = Boolean(p.activeLayers.flights && (p.aircraft?.length ?? 0) > 0);
+    const hasMonorail = Boolean(p.activeLayers.jirisanSansam && (mapRef.current?.getZoom() ?? 0) >= 12.0);
+
+    if (
+      (!p.activeLayers.transit && !hasLiveFlights && !hasMonorail) ||
+      (!initiallyMoving && !hasLiveFlights && !hasMonorail)
+    ) {
+      if (busRafRef.current != null) {
+        cancelAnimationFrame(busRafRef.current);
+        busRafRef.current = null;
+      }
+      return;
     }
+
+    // 이동 중인 3D 버스 · 대봉산 모노레일 · 함양 상공 항공기가 있으면 GPU 애니메이션 루프 가동
+    ensureLoop();
   };
 
   // 품질·조명·환경·레이어 가시성 변경 반영
@@ -4953,6 +5603,7 @@ export default function Map3D(props: Map3DProps) {
     avgFloorHeightM,
     activeLayers.buildings,
     activeLayers.terrain,
+    activeLayers.jirisanSansam,
     airGrade,
     weatherPrecip,
     dimOutside,
@@ -4996,6 +5647,7 @@ export default function Map3D(props: Map3DProps) {
     emergencyRooms,
     trackedRoutePath,
     activeTrail,
+    highlightedTrailPoint,
     landmarks,
     evStations,
     shelters,
@@ -5014,11 +5666,20 @@ export default function Map3D(props: Map3DProps) {
     pickedBuilding,
   ]);
 
-  // 실시간 3D 버스 · 함양 상공 항공기 위치·경로 갱신 반영
+  // 실시간 3D 버스 · 대봉산 산삼모노레일 · 함양 상공 항공기 위치·경로 갱신 반영
   useEffect(() => {
     if (!mapReady) return;
     syncTransit3D();
-  }, [mapReady, busPositions, busPaths, aircraft, activeLayers.transit, activeLayers.flights]);
+  }, [
+    mapReady,
+    busPositions,
+    busPaths,
+    aircraft,
+    activeLayers.transit,
+    activeLayers.flights,
+    activeLayers.jirisanSansam,
+    activeLayers.terrain,
+  ]);
 
   // WASD 키보드 네비게이션 (한글 IME 무관하게 물리 키코드 KeyW/A/S/D 지원, Q/E 시점 회전, Shift 고속 이동)
   useEffect(() => {

@@ -7,28 +7,34 @@ import {
 } from "./buildings3d";
 
 /**
- * 낮·노을의 건물 외벽 — 용도(c)와 평균 층 높이(건물 높이 ÷ 층수)를 반영한 외벽 무늬.
+ * 낮·노을의 건물 외벽 — 용도(c)·평균 층고(건물 높이 ÷ 층수)·줌 레벨(z14~z18)을 반영한 외벽 무늬.
  *
- * 실제 사진을 쓰지 않고, 건물 용도(c)와 평균 층고 버킷(2.6 / 3.0 / 3.4 / 3.8 / 4.4m)만으로
- * 세로 창문 줄 수와 층 간격이 실제 비율에 맞게 보이도록 캔버스 타일을 생성한다.
- *   아파트      흰·베이지 벽에 세대마다 넓은 발코니 유리, 층마다 슬래브 줄
- *   주거·주택   적벽돌 다세대 빌라, 베이지 타일 주택
- *   상업·업무   푸른 유리 커튼월(고층), 띠창이 이어진 상가 건물
- *   학교·공공   아이보리 벽에 길게 이어진 띠창
- *   산업·물류   세로 골이 있는 샌드위치 패널, 위쪽에 좁은 채광창
- *
- * 야경 창문 무늬(nightCity.ts)와 같은 가로·세로 버킷 격자를 쓴다.
+ * MapLibre 의 fill-extrusion-pattern 은 화면 픽셀 크기가 고정되어 있어 한 가지 타일만 쓰면
+ * 줌인(z=18+)할 때 한 층 높이가 절반(1.5m)으로 줄어 창문이 2배로 빽빽하게 보인다.
+ * z=18 마스터 캔버스를 한 번 그린 뒤 half/quarter 로 부드럽게 축소하고,
+ * 정수 pixelRatio(2/2/4/4/8)로 z14~z18 타일을 등록해 어느 줌에서든
+ * meters_per_window_row = (H / (pixelRatio * GRID)) * 2^(16 - tileZoom) ≈ bucket(m) 을 유지한다.
  */
 
-/** 무늬 한 장의 칸 수 (가로·세로) — 8층·8칸마다 반복 */
-const GRID = 8;
-/** 가로 기준 픽셀(pixelRatio 2 → 화면 48px, 한 칸 6px) */
-const WIDTH = 96;
-const CELL_W = WIDTH / GRID;
+export const FACADE_ZOOM_TIERS = [14, 15, 16, 17, 18] as const;
+export type FacadeZoomTier = (typeof FACADE_ZOOM_TIERS)[number];
 
-/** 버킷 층고(m) → 타일 세로 픽셀. pixelRatio 2 에서 한 칸이 약 2 * bucket CSS px */
-function tileHeightForBucket(bucket: number): number {
-  return Math.max(48, Math.round(GRID * bucket * 4));
+export function resolveFacadeZoomTier(zoom: number): FacadeZoomTier {
+  const z = Math.floor(zoom);
+  if (z <= 14) return 14;
+  if (z >= 18) return 18;
+  return z as FacadeZoomTier;
+}
+
+/** 무늬 한 장의 칸 수 (가로·세로) — 8층·8칸마다 반복 */
+export const FACADE_GRID = 8;
+/** z=18 Retina(pixelRatio 2) 마스터 가로 픽셀 — 4의 배수(208 / 104 / 52, 칸당 약 3.16m) */
+export const FACADE_MASTER_W = 208;
+const CELL_W = FACADE_MASTER_W / FACADE_GRID;
+
+/** 버킷 층고(m) → z=18(pixelRatio 2) 마스터 타일 세로 픽셀 (4의 배수) */
+export function masterHeightForBucket(bucket: number): number {
+  return Math.max(96, Math.round((FACADE_GRID * bucket * 8) / 4) * 4);
 }
 
 /** 시드가 같으면 늘 같은 배치 */
@@ -59,8 +65,8 @@ function grain(ctx: Ctx, rand: Rand, width: number, height: number, dark: string
     ctx.fillRect(
       Math.floor(rand() * width),
       Math.floor(rand() * height),
+      2 + Math.floor(rand() * 3),
       1 + Math.floor(rand() * 2),
-      1,
     );
   }
 }
@@ -76,21 +82,23 @@ function apartment(wall: string, slab: string, glassTop: string, glassBottom: st
   return (ctx: Ctx, rand: Rand, width: number, height: number, cellW: number, cellH: number) => {
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, width, height);
-    grain(ctx, rand, width, height, "rgba(0,0,0,0.025)", "rgba(255,255,255,0.05)", 90);
+    grain(ctx, rand, width, height, "rgba(0,0,0,0.025)", "rgba(255,255,255,0.05)", 240);
     const unit = cellW * 2;
-    const gh = Math.max(2, Math.round(cellH * 0.58));
-    const padY = Math.max(1, Math.round(cellH * 0.2));
-    const slabH = Math.max(1, Math.round(cellH * 0.16));
-    for (let r = 0; r < GRID; r++) {
+    const stroke = Math.max(2, Math.round(cellW / 12));
+    const padX = Math.max(3, Math.round(cellW * 0.17));
+    const gh = Math.max(4, Math.round(cellH * 0.56));
+    const padY = Math.max(2, Math.round(cellH * 0.2));
+    const slabH = Math.max(2, Math.round(cellH * 0.16));
+    for (let r = 0; r < FACADE_GRID; r++) {
       const y = Math.round(r * cellH);
-      for (let u = 0; u < GRID / 2; u++) {
+      for (let u = 0; u < FACADE_GRID / 2; u++) {
         const x = u * unit;
-        const gx = x + 2;
-        const gw = unit - 4;
+        const gx = x + padX;
+        const gw = unit - padX * 2;
         const gy = y + padY;
         glass(ctx, gx, gy, gw, gh, glassTop, glassBottom);
-        ctx.fillStyle = "rgba(255,255,255,0.55)";
-        ctx.fillRect(gx + Math.floor(gw / 2), gy, 1, gh);
+        ctx.fillStyle = "rgba(255,255,255,0.58)";
+        ctx.fillRect(gx + Math.floor(gw / 2) - Math.floor(stroke / 2), gy, stroke, gh);
         const t = rand();
         if (t < 0.22) {
           ctx.fillStyle = "rgba(236,228,214,0.75)";
@@ -105,7 +113,7 @@ function apartment(wall: string, slab: string, glassTop: string, glassBottom: st
     }
     if (accent) {
       ctx.fillStyle = accent;
-      ctx.fillRect(0, 0, 3, height);
+      ctx.fillRect(0, 0, Math.max(4, Math.round(cellW * 0.25)), height);
     }
   };
 }
@@ -116,35 +124,39 @@ function house(wall: string, mortar: string | null, frame: string, glassTop: str
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, width, height);
     if (mortar) {
-      for (let y = 0; y < height; y += 2) {
+      const brickH = Math.max(3, Math.round(cellH / 6));
+      const brickW = Math.max(6, Math.round(cellW / 3));
+      for (let y = 0; y < height; y += brickH) {
         ctx.fillStyle = mortar;
         ctx.fillRect(0, y, width, 1);
-        for (let x = (y / 2) % 2 === 0 ? 0 : 2; x < width; x += 4) {
+        const offset = Math.floor(y / brickH) % 2 === 0 ? 0 : Math.floor(brickW / 2);
+        for (let x = offset; x < width; x += brickW) {
           const v = rand();
           if (v < 0.3) {
             ctx.fillStyle = v < 0.15 ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.07)";
-            ctx.fillRect(x, y + 1, 3, 1);
+            ctx.fillRect(x, y + 1, brickW - 1, brickH - 1);
           }
         }
       }
     } else {
-      grain(ctx, rand, width, height, "rgba(0,0,0,0.04)", "rgba(255,255,255,0.06)", 140);
+      grain(ctx, rand, width, height, "rgba(0,0,0,0.04)", "rgba(255,255,255,0.06)", 340);
     }
-    const cols = Array.from({ length: GRID }, () => {
+    const cols = Array.from({ length: FACADE_GRID }, () => {
       const v = rand();
       return v < 0.25 ? "none" : v < 0.55 ? "wide" : "narrow";
     });
-    const wh = Math.max(2, Math.round(cellH * 0.5));
-    const padY = Math.max(1, Math.round((cellH - wh) * 0.45));
-    for (let r = 0; r < GRID; r++) {
+    const frameW = Math.max(2, Math.round(cellW / 12));
+    const wh = Math.max(4, Math.round(cellH * 0.48));
+    const padY = Math.max(2, Math.round((cellH - wh) * 0.45));
+    for (let r = 0; r < FACADE_GRID; r++) {
       const y = Math.round(r * cellH);
-      for (let col = 0; col < GRID; col++) {
+      for (let col = 0; col < FACADE_GRID; col++) {
         if (cols[col] === "none" || rand() < 0.08) continue;
-        const ww = cols[col] === "wide" ? cellW - 3 : Math.round(cellW * 0.5);
+        const ww = cols[col] === "wide" ? Math.round(cellW * 0.72) : Math.round(cellW * 0.48);
         const x = col * cellW + Math.round((cellW - ww) / 2);
         const wy = y + padY;
         ctx.fillStyle = frame;
-        ctx.fillRect(x - 1, wy - 1, ww + 2, wh + 2);
+        ctx.fillRect(x - frameW, wy - frameW, ww + frameW * 2, wh + frameW * 2);
         glass(ctx, x, wy, ww, wh, glassTop, glassBottom);
       }
     }
@@ -155,11 +167,11 @@ function house(wall: string, mortar: string | null, frame: string, glassTop: str
 function curtainWall(ctx: Ctx, rand: Rand, width: number, height: number, cellW: number, cellH: number) {
   ctx.fillStyle = "#7f9fbd";
   ctx.fillRect(0, 0, width, height);
-  for (let r = 0; r < GRID; r++) {
+  for (let r = 0; r < FACADE_GRID; r++) {
     const y0 = Math.round(r * cellH);
     const y1 = Math.round((r + 1) * cellH);
     const gh = Math.max(1, y1 - y0);
-    for (let col = 0; col < GRID; col++) {
+    for (let col = 0; col < FACADE_GRID; col++) {
       const k = rand();
       const top = k < 0.3 ? "#c4d8ea" : k < 0.75 ? "#a9c3dc" : "#93b2cf";
       const bottom = k < 0.3 ? "#86a6c4" : k < 0.75 ? "#7898b8" : "#6888a9";
@@ -168,21 +180,24 @@ function curtainWall(ctx: Ctx, rand: Rand, width: number, height: number, cellW:
   }
   ctx.globalAlpha = 0.18;
   ctx.fillStyle = "#ffffff";
-  for (let i = -height; i < width; i += 32) {
+  const sheenStep = Math.max(48, Math.round(cellW * 2.6));
+  const sheenW = Math.max(18, Math.round(cellW * 1.1));
+  for (let i = -height; i < width; i += sheenStep) {
     ctx.beginPath();
     ctx.moveTo(i, height);
-    ctx.lineTo(i + 14, height);
-    ctx.lineTo(i + 14 + height, 0);
+    ctx.lineTo(i + sheenW, height);
+    ctx.lineTo(i + sheenW + height, 0);
     ctx.lineTo(i + height, 0);
     ctx.closePath();
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = "rgba(225,233,241,0.75)";
-  for (let col = 0; col < GRID; col++) ctx.fillRect(col * cellW, 0, 1, height);
+  const mullionW = Math.max(2, Math.round(cellW / 12));
+  ctx.fillStyle = "rgba(225,233,241,0.78)";
+  for (let col = 0; col < FACADE_GRID; col++) ctx.fillRect(col * cellW, 0, mullionW, height);
   ctx.fillStyle = "#58708a";
-  const spandrelH = Math.max(1, Math.round(cellH * 0.15));
-  for (let r = 0; r < GRID; r++) {
+  const spandrelH = Math.max(2, Math.round(cellH * 0.16));
+  for (let r = 0; r < FACADE_GRID; r++) {
     ctx.fillRect(0, Math.round((r + 1) * cellH) - spandrelH, width, spandrelH);
   }
 }
@@ -192,21 +207,23 @@ function ribbon(wall: string, glassTop: string, glassBottom: string, mullion: st
   return (ctx: Ctx, rand: Rand, width: number, height: number, cellW: number, cellH: number) => {
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, width, height);
-    grain(ctx, rand, width, height, "rgba(0,0,0,0.03)", "rgba(255,255,255,0.05)", 80);
-    const gh = Math.max(2, Math.round(cellH * ratio));
-    const padY = Math.round((cellH - gh) * 0.4);
-    for (let r = 0; r < GRID; r++) {
+    grain(ctx, rand, width, height, "rgba(0,0,0,0.03)", "rgba(255,255,255,0.05)", 220);
+    const gh = Math.max(4, Math.round(cellH * ratio));
+    const padY = Math.round((cellH - gh) * 0.42);
+    const mulW = Math.max(2, Math.round(cellW / 10));
+    const subMulW = Math.max(1, Math.round(mulW / 2));
+    for (let r = 0; r < FACADE_GRID; r++) {
       const y = Math.round(r * cellH) + padY;
       glass(ctx, 0, y, width, gh, glassTop, glassBottom);
       ctx.fillStyle = mullion;
-      for (let col = 0; col < GRID; col++) {
-        ctx.fillRect(col * cellW, y, 2, gh);
-        ctx.fillRect(col * cellW + cellW / 2, y, 1, gh);
+      for (let col = 0; col < FACADE_GRID; col++) {
+        ctx.fillRect(col * cellW, y, mulW, gh);
+        ctx.fillRect(col * cellW + cellW / 2, y, subMulW, gh);
       }
-      for (let col = 0; col < GRID; col++) {
+      for (let col = 0; col < FACADE_GRID; col++) {
         if (rand() < 0.2) {
           ctx.fillStyle = "rgba(240,236,226,0.7)";
-          ctx.fillRect(col * cellW + 2, y, cellW - 2, Math.round(gh * 0.5));
+          ctx.fillRect(col * cellW + mulW, y, cellW - mulW, Math.round(gh * 0.5));
         }
       }
     }
@@ -214,20 +231,21 @@ function ribbon(wall: string, glassTop: string, glassBottom: string, mullion: st
 }
 
 /** 공장·창고 — 세로 골 샌드위치 패널, 위쪽에 좁은 채광창 */
-function industrial(ctx: Ctx, rand: Rand, width: number, height: number, _cellW: number, cellH: number) {
+function industrial(ctx: Ctx, rand: Rand, width: number, height: number, cellW: number, cellH: number) {
   ctx.fillStyle = "#dde2e7";
   ctx.fillRect(0, 0, width, height);
-  for (let x = 0; x < width; x += 3) {
+  const ribStep = Math.max(4, Math.round(cellW / 4));
+  for (let x = 0; x < width; x += ribStep) {
     ctx.fillStyle = "rgba(90,104,120,0.16)";
-    ctx.fillRect(x, 0, 1, height);
+    ctx.fillRect(x, 0, Math.max(1, Math.round(ribStep / 3)), height);
   }
-  grain(ctx, rand, width, height, "rgba(0,0,0,0.035)", "rgba(255,255,255,0.05)", 60);
-  const skyH = Math.max(2, Math.round(cellH * 0.25));
-  for (let r = 0; r < GRID; r++) {
+  grain(ctx, rand, width, height, "rgba(0,0,0,0.035)", "rgba(255,255,255,0.05)", 180);
+  const skyH = Math.max(3, Math.round(cellH * 0.24));
+  for (let r = 0; r < FACADE_GRID; r++) {
     const y = Math.round(r * cellH);
     ctx.fillStyle = "rgba(80,94,110,0.22)";
-    ctx.fillRect(0, Math.round((r + 1) * cellH) - 1, width, 1);
-    if (r % 4 === 1) glass(ctx, 0, y + 2, width, skyH, "#b6c8d8", "#8ba3ba");
+    ctx.fillRect(0, Math.round((r + 1) * cellH) - 2, width, 2);
+    if (r % 4 === 1) glass(ctx, 0, y + 3, width, skyH, "#b6c8d8", "#8ba3ba");
   }
 }
 
@@ -235,10 +253,12 @@ function industrial(ctx: Ctx, rand: Rand, width: number, height: number, _cellW:
 function hanok(ctx: Ctx, rand: Rand, width: number, height: number, cellW: number, cellH: number) {
   ctx.fillStyle = "#f4ede0";
   ctx.fillRect(0, 0, width, height);
-  grain(ctx, rand, width, height, "rgba(107,76,53,0.04)", "rgba(255,255,255,0.08)", 110);
-  const beamH = Math.max(2, Math.round(cellH * 0.16));
-  const plinthH = Math.max(2, Math.round(cellH * 0.18));
-  for (let r = 0; r < GRID; r++) {
+  grain(ctx, rand, width, height, "rgba(107,76,53,0.04)", "rgba(255,255,255,0.08)", 260);
+  const beamH = Math.max(3, Math.round(cellH * 0.16));
+  const plinthH = Math.max(3, Math.round(cellH * 0.18));
+  const pillarW = Math.max(3, Math.round(cellW * 0.16));
+  const frameW = Math.max(2, Math.round(cellW / 13));
+  for (let r = 0; r < FACADE_GRID; r++) {
     const y = Math.round(r * cellH);
     // 상단 목재 도리·보
     ctx.fillStyle = "#6b4c35";
@@ -247,23 +267,23 @@ function hanok(ctx: Ctx, rand: Rand, width: number, height: number, cellW: numbe
     ctx.fillStyle = "#a8a299";
     ctx.fillRect(0, Math.round((r + 1) * cellH) - plinthH, width, plinthH);
     // 목재 기둥과 전통 격자 창호
-    for (let col = 0; col < GRID; col++) {
+    for (let col = 0; col < FACADE_GRID; col++) {
       const x = col * cellW;
       ctx.fillStyle = "#5c3f2b";
-      ctx.fillRect(x, y, 2, Math.ceil(cellH));
+      ctx.fillRect(x, y, pillarW, Math.ceil(cellH));
       if (col % 2 === 1 && rand() > 0.18) {
-        const wy = y + beamH + Math.max(1, Math.round(cellH * 0.1));
-        const wh = Math.max(3, Math.round(cellH * 0.44));
-        const wx = x + 3;
-        const ww = Math.max(4, cellW - 4);
+        const wy = y + beamH + Math.max(2, Math.round(cellH * 0.1));
+        const wh = Math.max(5, Math.round(cellH * 0.44));
+        const wx = x + pillarW + Math.round(cellW * 0.08);
+        const ww = Math.max(6, Math.round(cellW - pillarW - cellW * 0.22));
         ctx.fillStyle = "#6b4c35";
-        ctx.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
+        ctx.fillRect(wx - frameW, wy - frameW, ww + frameW * 2, wh + frameW * 2);
         ctx.fillStyle = rand() < 0.35 ? "#ede2cc" : "#dfd3bb";
         ctx.fillRect(wx, wy, ww, wh);
         // 격자 창살
         ctx.fillStyle = "#7a573e";
-        ctx.fillRect(wx + Math.floor(ww / 2), wy, 1, wh);
-        ctx.fillRect(wx, wy + Math.floor(wh / 2), ww, 1);
+        ctx.fillRect(wx + Math.floor(ww / 2), wy, Math.max(1, Math.round(frameW * 0.7)), wh);
+        ctx.fillRect(wx, wy + Math.floor(wh / 2), ww, Math.max(1, Math.round(frameW * 0.7)));
       }
     }
   }
@@ -282,26 +302,74 @@ const FACADE_STYLES: FacadeStyle[] = [
   { id: "fac-hanok", seed: 127, draw: hanok },
 ];
 
+function downsampleCanvas(src: HTMLCanvasElement, width: number, height: number): ImageData | null {
+  const dst = document.createElement("canvas");
+  dst.width = width;
+  dst.height = height;
+  const ctx = dst.getContext("2d");
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, width, height);
+  return ctx.getImageData(0, 0, width, height);
+}
+
+/**
+ * z=18 마스터 캔버스를 half/quarter 로 축소해 정수 pixelRatio 로 z14~z18 타일을 일괄 등록한다.
+ * (MapLibre pixel_ratio 속성이 Uint16 이므로 정수만 사용)
+ */
+export function registerZoomTierSprites(
+  map: MlMap,
+  spritePrefix: string,
+  masterCanvas: HTMLCanvasElement,
+): void {
+  const w = masterCanvas.width;
+  const h = masterCanvas.height;
+  const hw = w / 2;
+  const hh = h / 2;
+  const qw = w / 4;
+  const qh = h / 4;
+  const mCtx = masterCanvas.getContext("2d");
+  if (!mCtx) return;
+
+  const masterImg = mCtx.getImageData(0, 0, w, h);
+  const halfImg = downsampleCanvas(masterCanvas, hw, hh);
+  const quarterImg = downsampleCanvas(masterCanvas, qw, qh);
+  if (!halfImg || !quarterImg) return;
+
+  const tierSpecs: { tier: FacadeZoomTier; img: ImageData; width: number; height: number; pixelRatio: number }[] = [
+    { tier: 18, img: masterImg, width: w, height: h, pixelRatio: 2 },
+    { tier: 17, img: halfImg, width: hw, height: hh, pixelRatio: 2 },
+    { tier: 16, img: halfImg, width: hw, height: hh, pixelRatio: 4 },
+    { tier: 15, img: quarterImg, width: qw, height: qh, pixelRatio: 4 },
+    { tier: 14, img: quarterImg, width: qw, height: qh, pixelRatio: 8 },
+  ];
+
+  for (const spec of tierSpecs) {
+    const id = `${spritePrefix}-z${spec.tier}`;
+    if (map.hasImage(id)) continue;
+    map.addImage(
+      id,
+      { width: spec.width, height: spec.height, data: new Uint8Array(spec.img.data.buffer.slice(0)) },
+      { pixelRatio: spec.pixelRatio },
+    );
+  }
+}
+
 export function registerFacadePatterns(map: MlMap): void {
   for (const bucket of FLOOR_HEIGHT_BUCKETS) {
     const tag = floorHeightBucketTag(bucket);
-    const height = tileHeightForBucket(bucket);
-    const cellH = height / GRID;
+    const height = masterHeightForBucket(bucket);
+    const cellH = height / FACADE_GRID;
     for (const st of FACADE_STYLES) {
-      const spriteId = `${st.id}-${tag}`;
-      if (map.hasImage(spriteId)) continue;
+      if (FACADE_ZOOM_TIERS.every((t) => map.hasImage(`${st.id}-${tag}-z${t}`))) continue;
       const c = document.createElement("canvas");
-      c.width = WIDTH;
+      c.width = FACADE_MASTER_W;
       c.height = height;
       const ctx = c.getContext("2d");
       if (!ctx) continue;
-      st.draw(ctx, rng(st.seed), WIDTH, height, CELL_W, cellH);
-      const img = ctx.getImageData(0, 0, WIDTH, height);
-      map.addImage(
-        spriteId,
-        { width: WIDTH, height, data: new Uint8Array(img.data.buffer) },
-        { pixelRatio: 2 },
-      );
+      st.draw(ctx, rng(st.seed), FACADE_MASTER_W, height, CELL_W, cellH);
+      registerZoomTierSprites(map, `${st.id}-${tag}`, c);
     }
   }
 }
@@ -309,86 +377,58 @@ export function registerFacadePatterns(map: MlMap): void {
 /** 건물 번호로 만든 0/1 — 같은 용도라도 이웃 건물끼리 외벽이 달라 보이게 */
 const ALT: ExpressionSpecification = ["%", ["to-number", ["id"], 0], 2];
 
-function basePatternForTag(tag: FloorHeightBucketTag): ExpressionSpecification {
-  let inner: ExpressionSpecification;
-  switch (tag) {
-    case "fh26":
-      inner = [
-        "match", ["get", "c"],
-        "a", ["match", ALT, 0, "fac-apt-a-fh26", "fac-apt-b-fh26"],
-        "r", ["match", ALT, 0, "fac-res-brick-fh26", "fac-res-beige-fh26"],
-        "c", ["case", [">=", ["coalesce", ["get", "h"], 0], 30], "fac-com-glass-fh26", ["match", ALT, 0, "fac-com-shop-fh26", "fac-com-glass-fh26"]],
-        "s", "fac-public-fh26",
-        "i", "fac-ind-fh26",
-        ["match", ALT, 0, "fac-mix-fh26", "fac-res-beige-fh26"],
-      ];
-      break;
-    case "fh30":
-      inner = [
-        "match", ["get", "c"],
-        "a", ["match", ALT, 0, "fac-apt-a-fh30", "fac-apt-b-fh30"],
-        "r", ["match", ALT, 0, "fac-res-brick-fh30", "fac-res-beige-fh30"],
-        "c", ["case", [">=", ["coalesce", ["get", "h"], 0], 30], "fac-com-glass-fh30", ["match", ALT, 0, "fac-com-shop-fh30", "fac-com-glass-fh30"]],
-        "s", "fac-public-fh30",
-        "i", "fac-ind-fh30",
-        ["match", ALT, 0, "fac-mix-fh30", "fac-res-beige-fh30"],
-      ];
-      break;
-    case "fh34":
-      inner = [
-        "match", ["get", "c"],
-        "a", ["match", ALT, 0, "fac-apt-a-fh34", "fac-apt-b-fh34"],
-        "r", ["match", ALT, 0, "fac-res-brick-fh34", "fac-res-beige-fh34"],
-        "c", ["case", [">=", ["coalesce", ["get", "h"], 0], 30], "fac-com-glass-fh34", ["match", ALT, 0, "fac-com-shop-fh34", "fac-com-glass-fh34"]],
-        "s", "fac-public-fh34",
-        "i", "fac-ind-fh34",
-        ["match", ALT, 0, "fac-mix-fh34", "fac-res-beige-fh34"],
-      ];
-      break;
-    case "fh38":
-      inner = [
-        "match", ["get", "c"],
-        "a", ["match", ALT, 0, "fac-apt-a-fh38", "fac-apt-b-fh38"],
-        "r", ["match", ALT, 0, "fac-res-brick-fh38", "fac-res-beige-fh38"],
-        "c", ["case", [">=", ["coalesce", ["get", "h"], 0], 30], "fac-com-glass-fh38", ["match", ALT, 0, "fac-com-shop-fh38", "fac-com-glass-fh38"]],
-        "s", "fac-public-fh38",
-        "i", "fac-ind-fh38",
-        ["match", ALT, 0, "fac-mix-fh38", "fac-res-beige-fh38"],
-      ];
-      break;
-    case "fh44":
-      inner = [
-        "match", ["get", "c"],
-        "a", ["match", ALT, 0, "fac-apt-a-fh44", "fac-apt-b-fh44"],
-        "r", ["match", ALT, 0, "fac-res-brick-fh44", "fac-res-beige-fh44"],
-        "c", ["case", [">=", ["coalesce", ["get", "h"], 0], 30], "fac-com-glass-fh44", ["match", ALT, 0, "fac-com-shop-fh44", "fac-com-glass-fh44"]],
-        "s", "fac-public-fh44",
-        "i", "fac-ind-fh44",
-        ["match", ALT, 0, "fac-mix-fh44", "fac-res-beige-fh44"],
-      ];
-      break;
-  }
-  return ["case", ["==", ["coalesce", ["get", "hr"], 0], 1], `fac-hanok-${tag}`, inner];
+function basePatternForTag(
+  tag: FloorHeightBucketTag,
+  zoomTier: FacadeZoomTier,
+): ExpressionSpecification {
+  const s = (name: string) => `${name}-${tag}-z${zoomTier}`;
+  const inner: ExpressionSpecification = [
+    "match",
+    ["get", "c"],
+    "a",
+    ["match", ALT, 0, s("fac-apt-a"), s("fac-apt-b")],
+    "r",
+    ["match", ALT, 0, s("fac-res-brick"), s("fac-res-beige")],
+    "c",
+    [
+      "case",
+      [">=", ["coalesce", ["get", "h"], 0], 30],
+      s("fac-com-glass"),
+      ["match", ALT, 0, s("fac-com-shop"), s("fac-com-glass")],
+    ],
+    "s",
+    s("fac-public"),
+    "i",
+    s("fac-ind"),
+    ["match", ALT, 0, s("fac-mix"), s("fac-res-beige")],
+  ];
+  return ["case", ["==", ["coalesce", ["get", "hr"], 0], 1], s("fac-hanok"), inner];
 }
 
-/** 건물 용도(c)·평균 층고 버킷(fhb)별 외벽 무늬 표현식 */
-export function buildFacadePatternExpr(avgFloorHeightOverrideM?: number | null): ExpressionSpecification {
+/** 건물 용도(c)·평균 층고 버킷(fhb)·줌 티어(z14~z18)별 실높이 비례 외벽 무늬 표현식 */
+export function buildFacadePatternExpr(
+  avgFloorHeightOverrideM?: number | null,
+  zoomTier: FacadeZoomTier = 17,
+): ExpressionSpecification {
   if (avgFloorHeightOverrideM != null && avgFloorHeightOverrideM > 0) {
-    return basePatternForTag(floorHeightBucketTag(quantizeFloorHeightBucket(avgFloorHeightOverrideM)));
+    return basePatternForTag(
+      floorHeightBucketTag(quantizeFloorHeightBucket(avgFloorHeightOverrideM)),
+      zoomTier,
+    );
   }
   return [
     "match",
     ["coalesce", ["get", "fhb"], "fh30"],
     "fh26",
-    basePatternForTag("fh26"),
+    basePatternForTag("fh26", zoomTier),
     "fh30",
-    basePatternForTag("fh30"),
+    basePatternForTag("fh30", zoomTier),
     "fh34",
-    basePatternForTag("fh34"),
+    basePatternForTag("fh34", zoomTier),
     "fh38",
-    basePatternForTag("fh38"),
-    basePatternForTag("fh44"),
+    basePatternForTag("fh38", zoomTier),
+    basePatternForTag("fh44", zoomTier),
   ];
 }
 
-export const FACADE_PATTERN: ExpressionSpecification = buildFacadePatternExpr(null);
+export const FACADE_PATTERN: ExpressionSpecification = buildFacadePatternExpr(null, 17);

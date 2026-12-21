@@ -120,7 +120,8 @@ import RuralEssentialsPanel from "@/components/panels/RuralEssentialsPanel";
 import TourismPanel from "@/components/panels/TourismPanel";
 import { AGRI_KIND_LABEL, type AgriFacility } from "@/lib/agriculture";
 import { HAMYANG_TERMINAL } from "@/lib/mountainSafety";
-import { CHILSEON_RESERVATION_GUIDE, type TourismTrail } from "@/lib/tourism";
+import { CHILSEON_RESERVATION_GUIDE, type TourismTrail, type TrailWaypoint } from "@/lib/tourism";
+import type { AltitudeEcologyBand } from "@/lib/jirisanSansam";
 import type { HamyangSeason } from "@/lib/scenery";
 import { getCorridorRoutePath } from "@/lib/hamyangBusCorridors";
 import BuildBadge from "@/components/BuildBadge";
@@ -375,6 +376,7 @@ function DashboardInner({
   const [sunBarOpen, setSunBarOpen] = useState(false);
   const [sunPlaying, setSunPlaying] = useState(false);
   const [activeTrail, setActiveTrail] = useState<TourismTrail | null>(null);
+  const [highlightedTrailPoint, setHighlightedTrailPoint] = useState<TrailWaypoint | null>(null);
 
   useEffect(() => {
     if (!sunPlaying) return;
@@ -576,6 +578,7 @@ function DashboardInner({
     return {
       buildings: layers3d.buildings,
       terrain: layers3d.terrain,
+      jirisanSansam: layers3d.jirisanSansam,
       weatherFx: layers3d.weatherFx,
       flights: layers3d.flights,
       dong3d: dong3dOn,
@@ -1931,7 +1934,27 @@ function DashboardInner({
           <AgriculturePanel
             key={id}
             weather={weather.data}
+            season={seasonMode}
             onFocusFacility={selectAgriFacility}
+            onFocusAltitudeBand={(band: AltitudeEcologyBand) => {
+              setLayers3d((cur) =>
+                cur.jirisanSansam ? cur : { ...cur, jirisanSansam: true },
+              );
+              setCameraPreset((cur) => ({
+                preset: {
+                  id: `eco-${band.id}`,
+                  label: band.cropLabel,
+                  emoji: "⛰️",
+                  lat: band.focus.lat,
+                  lng: band.focus.lng,
+                  zoom: band.focus.zoom,
+                  pitch: band.focus.pitch,
+                  bearing: band.focus.bearing,
+                },
+                seq: (cur?.seq ?? 0) + 1,
+              }));
+              revealMap();
+            }}
             onOpenAgriNews={() => {
               setNewsQuery("함양 농업");
               setMode("news");
@@ -2052,6 +2075,7 @@ function DashboardInner({
             activeTrailId={activeTrail?.id ?? null}
             onSelectTrail={(trail) => {
               setActiveTrail(trail);
+              if (!trail) setHighlightedTrailPoint(null);
               if (trail && trail.waypoints.length > 0) {
                 const lats = trail.waypoints.map((w) => w.lat);
                 const lngs = trail.waypoints.map((w) => w.lng);
@@ -2064,6 +2088,18 @@ function DashboardInner({
                 });
                 revealMap();
               }
+            }}
+            onHoverWaypoint={setHighlightedTrailPoint}
+            onClickWaypoint={(wp) => {
+              setHighlightedTrailPoint(wp);
+              setFocusTarget((cur) => ({
+                lat: wp.lat,
+                lng: wp.lng,
+                zoom: 14.8,
+                pitch: 58,
+                seq: (cur?.seq ?? 0) + 1,
+              }));
+              revealMap();
             }}
             onFlyToSpot={(spot) => {
               setCameraPreset((cur) => ({
@@ -2207,6 +2243,7 @@ function DashboardInner({
             busPaths={mergedBusPaths}
             trackedRoutePath={trackedRoutePath}
             activeTrail={activeTrail}
+            highlightedTrailPoint={highlightedTrailPoint}
             landmarks={mapLandmarks}
             evStations={evMarkers}
             shelters={shelterMarkers}
