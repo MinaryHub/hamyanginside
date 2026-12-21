@@ -6063,7 +6063,7 @@ export default function Map3D(props: Map3DProps) {
       ownViewRef.current = { lat: c.lat, lng: c.lng, level: lv };
       latestRef.current.onViewFitted({ lat: c.lat, lng: c.lng }, lv);
     });
-  }, [cameraPreset]);
+  }, [cameraPreset, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;

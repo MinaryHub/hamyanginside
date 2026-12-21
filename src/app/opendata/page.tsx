@@ -139,6 +139,10 @@ export default function DataPage() {
           <Link href="/status" className="text-[var(--text-muted)] underline underline-offset-4">
             연동 상태
           </Link>
+          에서, 함양 8경·1읍 10면 정적 안내는{" "}
+          <Link href="/guide" className="text-[var(--text-muted)] underline underline-offset-4">
+            함양 가이드
+          </Link>
           에서 확인할 수 있습니다.
         </p>
       </div>

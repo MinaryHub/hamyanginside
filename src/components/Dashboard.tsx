@@ -121,6 +121,7 @@ import TourismPanel from "@/components/panels/TourismPanel";
 import { AGRI_KIND_LABEL, type AgriFacility } from "@/lib/agriculture";
 import { HAMYANG_TERMINAL } from "@/lib/mountainSafety";
 import { CHILSEON_RESERVATION_GUIDE, type TourismTrail, type TrailWaypoint } from "@/lib/tourism";
+import { resolveHeritageSpotParam } from "@/lib/seoCatalog";
 import type { AltitudeEcologyBand } from "@/lib/jirisanSansam";
 import type { HamyangSeason } from "@/lib/scenery";
 import { getCorridorRoutePath } from "@/lib/hamyangBusCorridors";
@@ -329,15 +330,26 @@ function DashboardInner({
   initialTransit?: InitialTransitData;
   initialVisitorCount?: { today: number; total: number } | null;
 }) {
-  const initial = parseUrlState(useSearchParams());
+  const searchParams = useSearchParams();
+  const initial = parseUrlState(searchParams);
+  const initialSpot = resolveHeritageSpotParam(searchParams.get("spot"));
 
   /** 기본 화면에서 '뉴스' 패널을 함께 열어 최신 함양 소식을 바로 볼 수 있게 한다 */
-  const [mode, setMode] = useState<ModeId | null>(() => initial.mode ?? "news");
-  const [center, setCenter] = useState({ lat: initial.lat, lng: initial.lng });
-  const [level, setLevel] = useState(initial.level);
-  const [fitBounds, setFitBounds] = useState<LatLngBox | null>(() =>
-    initial.dong && DONG_BBOX[initial.dong] ? { ...DONG_BBOX[initial.dong] } : null,
+  const [mode, setMode] = useState<ModeId | null>(() =>
+    initialSpot ? "tour" : (initial.mode ?? "news"),
   );
+  const [center, setCenter] = useState(() =>
+    initialSpot
+      ? { lat: initialSpot.spot.lat, lng: initialSpot.spot.lng }
+      : { lat: initial.lat, lng: initial.lng },
+  );
+  const [level, setLevel] = useState(() => (initialSpot ? 3 : initial.level));
+  const [fitBounds, setFitBounds] = useState<LatLngBox | null>(() =>
+    !initialSpot && initial.dong && DONG_BBOX[initial.dong]
+      ? { ...DONG_BBOX[initial.dong] }
+      : null,
+  );
+  const spotDeepLinkedRef = useRef(false);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   /**
    * 지도에서 고른 정류소·사고·CCTV·응급실·랜드마크. 장소 선택과 상호 배타다 —
@@ -392,6 +404,38 @@ function DashboardInner({
   const [cameraPreset, setCameraPreset] = useState<{ preset: CameraPreset; seq: number } | null>(
     null,
   );
+  useEffect(() => {
+    if (!initialSpot || spotDeepLinkedRef.current) return;
+    spotDeepLinkedRef.current = true;
+    const { spot } = initialSpot;
+    setLayers3d((cur) =>
+      cur.buildings && cur.jirisanSansam
+        ? cur
+        : { ...cur, buildings: true, jirisanSansam: true },
+    );
+    setMarker({
+      kind: "landmark",
+      landmark: {
+        name: spot.name,
+        desc: `${spot.dong} · 해발 ${spot.eleM}m · ${spot.architecture ?? spot.season}`,
+        lat: spot.lat,
+        lng: spot.lng,
+      },
+    });
+    setCameraPreset((cur) => ({
+      preset: {
+        id: spot.id,
+        label: spot.name,
+        emoji: "⛰️",
+        lat: spot.lat,
+        lng: spot.lng,
+        zoom: spot.zoom,
+        pitch: spot.pitch,
+        bearing: spot.bearing,
+      },
+      seq: (cur?.seq ?? 0) + 1,
+    }));
+  }, [initialSpot]);
   const [cameraCommand, setCameraCommand] = useState<{
     kind: "pitch" | "resetNorth";
     value?: number;
@@ -3399,9 +3443,9 @@ function DashboardInner({
               <Icon name={MODE_ICON[def.id].name} size={18} strokeWidth={2} />
             </span>
             <div className="min-w-0 flex-1 text-[var(--text)]">
-              <h1 className="text-[14.5px] font-extrabold leading-tight sm:text-[15px]">
+              <h2 className="text-[14.5px] font-extrabold leading-tight sm:text-[15px]">
                 {def.label}
-              </h1>
+              </h2>
               <p className="truncate text-[11px] font-semibold text-[var(--text-muted)]">
                 {def.hint}
               </p>
@@ -3454,9 +3498,18 @@ function DashboardInner({
             {/* 안드로이드 등 설치 가능 환경에서 1-탭 홈 화면 추가 안내 */}
             <InstallHint />
 
-            <p className="px-5 pb-6 pt-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">
-              <Link href="/opendata" className="font-bold underline underline-offset-4">
-                이 정보는 어디서 왔나요?
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pb-6 pt-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">
+              <Link href="/guide" className="font-bold underline underline-offset-4 hover:text-[var(--text)]">
+                함양 가이드
+              </Link>
+              <Link href="/trails" className="underline underline-offset-4 hover:text-[var(--text)]">
+                둘레길
+              </Link>
+              <Link href="/agriculture" className="underline underline-offset-4 hover:text-[var(--text)]">
+                산양삼·5일장
+              </Link>
+              <Link href="/opendata" className="underline underline-offset-4 hover:text-[var(--text)]">
+                공공데이터 출처
               </Link>
             </p>
           </div>

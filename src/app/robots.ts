@@ -6,7 +6,17 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/opendata", "/status"],
+        allow: [
+          "/",
+          "/guide",
+          "/tour/",
+          "/area/",
+          "/trails",
+          "/agriculture",
+          "/opendata",
+          "/status",
+          "/rss.xml",
+        ],
         disallow: ["/api/", "/stats/"],
       },
     ],
