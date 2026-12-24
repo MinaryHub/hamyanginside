@@ -384,6 +384,39 @@ export function canopyColorExpr(
   }
 }
 
+export interface OreuGoPeak {
+  id: string;
+  rank: number;
+  name: string;
+  eleM: number;
+  dong: string;
+  lat: number;
+  lng: number;
+  desc: string;
+}
+
+/**
+ * 「오르GO 함양」 해발 1,000m 이상 15대 명산 정본 목록.
+ * 함양군 산악관광 완등 인증 대상 15봉(경계·능선 검증 좌표).
+ */
+export const OREUGO_15_PEAKS: readonly OreuGoPeak[] = [
+  { id: "oreugo-jirisan", rank: 1, name: "지리산 천왕봉", eleM: 1915, dong: "마천면", lat: 35.337216, lng: 127.730998, desc: "국립공원 1호 최고봉 · 백무동·칠선계곡 기점" },
+  { id: "oreugo-namdeogyu", rank: 2, name: "남덕유산", eleM: 1507, dong: "서상면", lat: 35.766, lng: 127.671, desc: "덕유산국립공원 최고봉 · 영각사 기점 설경·운해" },
+  { id: "oreugo-geumwon", rank: 3, name: "금원산", eleM: 1353, dong: "안의면", lat: 35.7285, lng: 127.758, desc: "용추·유안청계곡과 기암괴석이 어우러진 고봉" },
+  { id: "oreugo-gibaek", rank: 4, name: "기백산", eleM: 1331, dong: "안의면", lat: 35.7146, lng: 127.7728, desc: "누룩덤 바위 능선과 용추계곡 심진동을 품은 명산" },
+  { id: "oreugo-wolbong", rank: 5, name: "월봉산", eleM: 1279, dong: "서상면", lat: 35.7292, lng: 127.7162, desc: "남덕유산과 수망령으로 이어지는 암릉 조망봉" },
+  { id: "oreugo-baegun", rank: 6, name: "백운산", eleM: 1279, dong: "백전면", lat: 35.621, lng: 127.6429, desc: "백두대간 주능선 · 백전 오미자·산양삼 주산지" },
+  { id: "oreugo-samjeong", rank: 7, name: "삼정산", eleM: 1261, dong: "마천면", lat: 35.3685, lng: 127.6415, desc: "영원사·상무주암 등 지리산 7암자 순례길 명산" },
+  { id: "oreugo-daebong", rank: 8, name: "대봉산", eleM: 1254, dong: "병곡·서하면", lat: 35.5968, lng: 127.689, desc: "산삼휴양밸리 3.93km 모노레일과 천왕봉·계관봉" },
+  { id: "oreugo-hwangseok", rank: 9, name: "황석산", eleM: 1190, dong: "서하면", lat: 35.662, lng: 127.7795, desc: "사적 황석산성 호국 유적과 가을 억새 암릉" },
+  { id: "oreugo-sambong", rank: 10, name: "삼봉산", eleM: 1187, dong: "함양읍", lat: 35.4478, lng: 127.6685, desc: "금강소나무숲과 오도재·지리산 주능선 파노라마" },
+  { id: "oreugo-geomang", rank: 11, name: "거망산", eleM: 1184, dong: "서하면", lat: 35.6757, lng: 127.7423, desc: "화림동 계곡 상류 · 은빛 억새 능선 종주 코스" },
+  { id: "oreugo-wabul", rank: 12, name: "와불산", eleM: 1161, dong: "휴천면", lat: 35.4051, lng: 127.7585, desc: "벽송사·서암정사를 품은 누운 부처 형상 능선" },
+  { id: "oreugo-yeongchwi", rank: 13, name: "영취산", eleM: 1076, dong: "서상면", lat: 35.678935, lng: 127.63928, desc: "백두대간·금남호남정맥 분기점 · 덕유~백운 조망" },
+  { id: "oreugo-dosung", rank: 14, name: "도숭산", eleM: 1044, dong: "지곡·병곡면", lat: 35.597, lng: 127.7185, desc: "대봉산 동측 울창한 소나무 숲 산림욕 능선" },
+  { id: "oreugo-gamtu", rank: 15, name: "감투산", eleM: 1036, dong: "병곡·백전면", lat: 35.5977, lng: 127.6614, desc: "원통재(빼빼재) 인접 백두대간 최단 조망 봉우리" },
+];
+
 export interface ScenicPeak {
   id: string;
   name: string;
@@ -391,20 +424,30 @@ export interface ScenicPeak {
   lat: number;
   lng: number;
   kind: "peak" | "valley";
+  oreugo?: boolean;
+  rank?: number;
+  dong?: string;
+  desc?: string;
 }
 
-/** 함양군 경계 내부 주요 봉우리 · 고개 · 명품 계곡/숲 라벨 */
+/** 함양군 「오르GO 함양」 15대 명산 · 주요 고개 · 대관림/계곡 라벨 */
 export const HAMYANG_SCENIC_PEAKS: readonly ScenicPeak[] = [
-  { id: "peak-namdeogyu", name: "남덕유산", eleM: 1507, lat: 35.766, lng: 127.671, kind: "peak" },
-  { id: "peak-gibaek", name: "기백산", eleM: 1331, lat: 35.716, lng: 127.768, kind: "peak" },
-  { id: "peak-baegun", name: "백운산", eleM: 1279, lat: 35.6215, lng: 127.638, kind: "peak" },
-  { id: "peak-daebong", name: "대봉산", eleM: 1228, lat: 35.5955, lng: 127.6905, kind: "peak" },
-  { id: "peak-hwangseok", name: "황석산", eleM: 1190, lat: 35.662, lng: 127.7795, kind: "peak" },
-  { id: "peak-beophwa", name: "법화산", eleM: 993, lat: 35.4485, lng: 127.761, kind: "peak" },
+  ...OREUGO_15_PEAKS.map((p) => ({
+    id: p.id,
+    name: p.name,
+    eleM: p.eleM,
+    lat: p.lat,
+    lng: p.lng,
+    kind: "peak" as const,
+    oreugo: true,
+    rank: p.rank,
+    dong: p.dong,
+    desc: p.desc,
+  })),
   { id: "peak-odojae", name: "오도재", eleM: 773, lat: 35.444514, lng: 127.700303, kind: "peak" },
   { id: "peak-yuksim", name: "육십령", eleM: 734, lat: 35.718546, lng: 127.661132, kind: "peak" },
-  { id: "peak-jirisan", name: "지리산 백무동", eleM: 650, lat: 35.3509, lng: 127.6781, kind: "valley" },
   { id: "val-sangnim", name: "천년숲 상림", eleM: 185, lat: 35.527705, lng: 127.717528, kind: "valley" },
+  { id: "val-harim", name: "하림공원 (대관림)", eleM: 170, lat: 35.511328, lng: 127.739131, kind: "valley" },
   { id: "val-hwarimdong", name: "화림동 계곡", eleM: 300, lat: 35.6245, lng: 127.758, kind: "valley" },
   { id: "val-eomcheon", name: "엄천강 · 지리산 계곡", eleM: 280, lat: 35.424, lng: 127.744, kind: "valley" },
 ];
@@ -419,10 +462,45 @@ export function buildScenicPeaksGeoJSON(): GeoJSON.FeatureCollection {
         name: p.name,
         eleM: p.eleM,
         kind: p.kind,
+        oreugo: Boolean(p.oreugo),
+        rank: p.rank ?? 0,
+        dong: p.dong ?? "",
+        desc: p.oreugo
+          ? `[오르GO 함양 ${p.rank}봉] ${p.dong} · 해발 ${p.eleM.toLocaleString("ko-KR")}m · ${p.desc}`
+          : p.kind === "peak"
+            ? `해발 ${p.eleM.toLocaleString("ko-KR")}m · 함양 대표 고개·봉우리`
+            : `해발 ${p.eleM.toLocaleString("ko-KR")}m · 함양 대표 숲·계곡`,
+        lat: p.lat,
+        lng: p.lng,
         label:
           p.kind === "peak"
             ? `▲ ${p.name}\n${p.eleM.toLocaleString("ko-KR")}m`
             : p.name,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [p.lng, p.lat],
+      },
+    })),
+  };
+}
+
+/** 「오르GO 함양」 15대 명산 클릭·호버 마커용 GeoJSON Point 소스 */
+export function buildOreuGoPeaksGeoJSON(): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: "FeatureCollection",
+    features: OREUGO_15_PEAKS.map((p) => ({
+      type: "Feature",
+      properties: {
+        id: p.id,
+        rank: p.rank,
+        name: p.name,
+        eleM: p.eleM,
+        dong: p.dong,
+        desc: `[오르GO 함양 ${p.rank}봉] ${p.dong} · 해발 ${p.eleM.toLocaleString("ko-KR")}m · ${p.desc}`,
+        shortDesc: `${p.dong} · 해발 ${p.eleM.toLocaleString("ko-KR")}m · ${p.desc}`,
+        lat: p.lat,
+        lng: p.lng,
       },
       geometry: {
         type: "Point",
@@ -688,6 +766,28 @@ export function buildScenicForestTrees(
       const sp = pickSpecies(rand, 0.35, 0.0, 0.25, 0.4);
       pushTree(lat, lng, sp, 0.3);
     }
+  }
+
+  // 6) 하림공원(수구막이숲) & 위천 대관림 수변 회랑 (~85그루)
+  const harimLat = 35.511328;
+  const harimLng = 127.739131;
+  for (let i = 0; i < 45; i++) {
+    const ang = rand() * Math.PI * 2;
+    const distM = 25 + rand() * 90;
+    const lat = harimLat + Math.sin(ang) * distM * LAT_DEG_PER_M;
+    const lng = harimLng + Math.cos(ang) * distM * LNG_DEG_PER_M;
+    const sp = pickSpecies(rand, 0.25, 0.45, 0.3, 0);
+    pushTree(lat, lng, sp, 0.32);
+  }
+  // 상림 남단(35.5228, 127.7185) → 하림공원(35.5115, 127.7385) 위천 제방 대관림 생태축 연결 띠
+  for (let i = 0; i < 40; i++) {
+    const t = rand();
+    const baseLat = 35.5228 + t * (35.5115 - 35.5228);
+    const baseLng = 127.7185 + t * (127.7385 - 127.7185) + Math.sin(t * Math.PI) * 0.0009;
+    const lat = baseLat + (rand() - 0.5) * 0.00075;
+    const lng = baseLng + (rand() - 0.5) * 0.00095;
+    const sp = pickSpecies(rand, 0.2, 0.5, 0.3, 0);
+    pushTree(lat, lng, sp, 0.26);
   }
 
   return trees;

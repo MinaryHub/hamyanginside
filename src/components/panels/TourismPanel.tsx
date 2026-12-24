@@ -12,6 +12,7 @@ import {
   type TourismTrail,
   type TrailWaypoint,
 } from "@/lib/tourism";
+import { OREUGO_15_PEAKS, type OreuGoPeak } from "@/lib/scenery";
 
 function ElevationSparkline({
   trail,
@@ -171,6 +172,7 @@ export default function TourismPanel({
   onSelectTrail,
   onFlyToSpot,
   onFocusChilseon,
+  onFocusPeak,
   onHoverWaypoint,
   onClickWaypoint,
 }: {
@@ -178,6 +180,7 @@ export default function TourismPanel({
   onSelectTrail: (trail: TourismTrail | null) => void;
   onFlyToSpot: (spot: HeritageSpot) => void;
   onFocusChilseon: () => void;
+  onFocusPeak?: (peak: OreuGoPeak) => void;
   onHoverWaypoint?: (wp: TrailWaypoint | null) => void;
   onClickWaypoint?: (wp: TrailWaypoint) => void;
 }) {
@@ -351,6 +354,34 @@ export default function TourismPanel({
             </li>
           ))}
         </ul>
+      </Section>
+
+      {/* 4. 오르GO 함양 15대 명산 */}
+      <Section
+        title={`오르GO 함양 · 15대 명산 (${OREUGO_15_PEAKS.length}봉)`}
+        right={<span className="text-[10.5px] font-semibold text-[var(--text-faint)]">해발 1,000m+</span>}
+      >
+        <p className="mb-2 text-[11.5px] text-[var(--text-muted)]">
+          지리산 천왕봉(1,915m)부터 감투산(1,036m)까지 함양을 둘러싼 1,000m급 명산입니다. 누르면 3D 조망 시점으로 이동합니다.
+        </p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {OREUGO_15_PEAKS.map((pk) => (
+            <button
+              key={pk.id}
+              type="button"
+              onClick={() => onFocusPeak?.(pk)}
+              title={`${pk.dong} · ${pk.desc}`}
+              className="press flex flex-col items-start rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-left transition hover:border-[var(--brand)]/55 hover:bg-[var(--surface-2)]"
+            >
+              <span className="tnum text-[9.5px] font-bold text-[var(--brand)]">
+                {pk.rank}봉 · {pk.eleM.toLocaleString("ko-KR")}m
+              </span>
+              <span className="mt-0.5 w-full truncate text-[11px] font-extrabold text-[var(--text)]">
+                {pk.name}
+              </span>
+            </button>
+          ))}
+        </div>
       </Section>
     </div>
   );

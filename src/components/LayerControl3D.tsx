@@ -58,6 +58,7 @@ const EXTRA_LAYER_IDS: PublicLayerId[] = [
   "buildings",
   "terrain",
   "jirisanSansam",
+  "futureVision",
   "weatherFx",
   "dong3d",
   "factories",

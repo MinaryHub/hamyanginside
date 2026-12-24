@@ -284,8 +284,8 @@ export const MOOD_SPECS: Record<ResolvedMood, MoodSpec> = {
     maskColor: "#000208",
     maskOpacityDim: 0.6,
     maskOpacitySoft: 0.45,
-    borderGlow: "#22d3ee",
-    borderCore: "#67e8f9",
+    borderGlow: "#14b8a6",
+    borderCore: "#2dd4bf",
     base: {
       background: "#03070f",
       residential: "#050b16",
@@ -295,7 +295,7 @@ export const MOOD_SPECS: Record<ResolvedMood, MoodSpec> = {
       park: "#050f19",
       water: "#031424",
       waterLine: "#0b4a70",
-      roadMajor: "#0e7490",
+      roadMajor: "#0d9488",
       roadMajorCasing: "#03070f",
       roadMid: "#0b4f69",
       roadMidCasing: "#03070f",
@@ -453,6 +453,7 @@ export type PublicLayerId =
   | "buildings"
   | "terrain"
   | "jirisanSansam"
+  | "futureVision"
   | "weatherFx"
   | "flights"
   | "dong3d"
@@ -504,6 +505,15 @@ export const PUBLIC_LAYERS: PublicLayerMeta[] = [
     color: "#b45309",
     source: "SGIS · 임업진흥원 · 함양군",
     desc: "지리산 주능선·천왕봉 조망선·산양삼 생육 벨트·3D 상징물",
+  },
+  {
+    id: "futureVision",
+    label: "지역색·미래비전",
+    shortLabel: "미래·비전",
+    emoji: "🚀",
+    color: "#0f766e",
+    source: "국토부·함양군 전략계획",
+    desc: "3대 고속도로·달빛철도 함양역 3D·스마트물류·대관림 생태축",
   },
   {
     id: "weatherFx",
@@ -610,6 +620,7 @@ export const DEFAULT_LAYERS_3D: PublicLayerState = {
   buildings: true,
   terrain: true,
   jirisanSansam: true,
+  futureVision: true,
   weatherFx: true,
   flights: true,
   dong3d: false,
@@ -756,6 +767,26 @@ export const CAMERA_PRESETS: CameraPreset[] = [
     zoom: 13.4,
     pitch: 56,
     bearing: -30,
+  },
+  {
+    id: "dalbitHub",
+    label: "달빛철도 함양역 (구상)",
+    emoji: "🚄",
+    lat: 35.5042,
+    lng: 127.7338,
+    zoom: 15.1,
+    pitch: 58,
+    bearing: -24,
+  },
+  {
+    id: "bukhamyangJc",
+    label: "북함양JC·지곡IC",
+    emoji: "🛣️",
+    lat: 35.5938,
+    lng: 127.7752,
+    zoom: 13.9,
+    pitch: 55,
+    bearing: 65,
   },
 ];
 

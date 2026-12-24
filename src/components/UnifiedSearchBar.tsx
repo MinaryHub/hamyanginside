@@ -16,6 +16,8 @@ import { AGRI_KIND_LABEL, HAMYANG_AGRI_FACILITIES } from "@/lib/agriculture";
 import { HAMYANG_MOUNTAIN_PASSES } from "@/lib/mountainSafety";
 import { HAMYANG_HEALTH_CENTERS, HAMYANG_RURAL_ESSENTIALS, RURAL_ESSENTIAL_LABEL } from "@/lib/ruralLife";
 import { HAMYANG_HERITAGE_SPOTS, HERITAGE_KIND_LABEL } from "@/lib/tourism";
+import { FUTURE_VISION_HUBS, VISION_STAGE_META } from "@/lib/futureVision";
+import { OREUGO_15_PEAKS } from "@/lib/scenery";
 import { pushRecent } from "@/components/SearchOverlay";
 import type { Cctv } from "@/lib/cctvTypes";
 import type {
@@ -150,6 +152,7 @@ type UnifiedHit =
       key: string;
       title: string;
       subtitle: string;
+      badge?: string;
       icon: IconName;
       landmark: LandmarkItem;
     }
@@ -363,6 +366,59 @@ export default function UnifiedSearchBar({
           subtitle: lm.desc,
           icon: "landmark",
           landmark: lm,
+        });
+      }
+    }
+    const visionKeyword =
+      ql.includes("미래") || ql.includes("달빛") || ql.includes("철도") || ql.includes("물류") || ql.includes("대관림") || ql.includes("고속도로");
+    for (const hub of FUTURE_VISION_HUBS) {
+      if (
+        visionKeyword ||
+        hub.name.toLowerCase().includes(ql) ||
+        hub.shortLabel.toLowerCase().includes(ql) ||
+        hub.dong.toLowerCase().includes(ql) ||
+        hub.desc.toLowerCase().includes(ql)
+      ) {
+        const st = VISION_STAGE_META[hub.stage];
+        out.push({
+          kind: "landmark",
+          cat: "place",
+          key: `vision:${hub.id}`,
+          title: hub.name,
+          subtitle: `[${st.label} · ${hub.period}] ${hub.dong}`,
+          badge: st.label,
+          icon: "compass",
+          landmark: {
+            name: hub.name,
+            desc: `[${st.label} · ${hub.period}] ${hub.dong} · ${hub.desc}`,
+            lat: hub.lat,
+            lng: hub.lng,
+          },
+        });
+      }
+    }
+    const oreugoKeyword = ql.includes("오르") || ql.includes("oreugo") || ql.includes("명산") || ql.includes("등산");
+    for (const pk of OREUGO_15_PEAKS) {
+      if (
+        oreugoKeyword ||
+        pk.name.toLowerCase().includes(ql) ||
+        pk.dong.toLowerCase().includes(ql) ||
+        pk.desc.toLowerCase().includes(ql)
+      ) {
+        out.push({
+          kind: "landmark",
+          cat: "place",
+          key: `oreugo:${pk.id}`,
+          title: `${pk.name} (${pk.eleM.toLocaleString("ko-KR")}m)`,
+          subtitle: `오르GO 함양 ${pk.rank}봉 · ${pk.dong}`,
+          badge: "명산",
+          icon: "mountain",
+          landmark: {
+            name: `${pk.name} (${pk.eleM.toLocaleString("ko-KR")}m)`,
+            desc: `[오르GO 함양 ${pk.rank}봉] ${pk.dong} · ${pk.desc}`,
+            lat: pk.lat,
+            lng: pk.lng,
+          },
         });
       }
     }
@@ -782,7 +838,7 @@ export default function UnifiedSearchBar({
   return (
     <div
       ref={wrapRef}
-      className="pointer-events-auto relative min-w-0 flex-1 sm:w-[310px] sm:flex-none sm:shrink-0 md:w-[348px]"
+      className="pointer-events-auto relative min-w-0 flex-1 sm:w-[228px] sm:flex-none sm:shrink-0 md:w-[250px] xl:w-[272px] 2xl:w-[348px]"
     >
       {/* 메인 통합 검색 바 */}
       <div className="glass flex h-11 items-center gap-1.5 rounded-[var(--radius-full)] pl-2 pr-2.5 focus-within:ring-2 focus-within:ring-[var(--brand)] sm:h-12">

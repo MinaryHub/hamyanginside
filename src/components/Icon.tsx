@@ -273,6 +273,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 14.5c2.6.1 4.8 1.2 6.2 3.2-2.4.2-4.6-.7-6.2-3.2Z" />
     </>
   ),
+  compass: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m15.6 8.4-2.2 5-5 2.2 2.2-5 5-2.2Z" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;
@@ -283,10 +289,11 @@ export const MODE_ICON: Record<ModeId, { name: IconName; color: string }> = {
   transit: { name: "bus", color: "#0284c7" },
   food: { name: "utensils", color: "#ea580c" },
   agri: { name: "sprout", color: "#15803d" },
-  tour: { name: "mountain", color: "#0ea5e9" },
+  tour: { name: "mountain", color: "#0f766e" },
+  vision: { name: "compass", color: "#0f766e" },
   life: { name: "shoppingBag", color: "#0d9488" },
   waste: { name: "recycle", color: "#0d9488" },
-  dong: { name: "mapHome", color: "#2563eb" },
+  dong: { name: "mapHome", color: "#0f766e" },
   news: { name: "newspaper", color: "#0891b2" },
 };
 
@@ -308,6 +315,7 @@ export const LAYER_ICON: Record<PublicLayerId, IconName> = {
   buildings: "building",
   terrain: "mountain",
   jirisanSansam: "ginseng",
+  futureVision: "compass",
   weatherFx: "cloudSun",
   flights: "plane",
   dong3d: "layers",
@@ -325,6 +333,8 @@ export const PRESET_ICON: Record<string, IconName> = {
   city: "map",
   sangnim: "waves",
   terminal: "bus",
+  dalbitHub: "train",
+  bukhamyangJc: "car",
   anui: "city",
   gaepyeong: "landmark",
   daebongsan: "mountain",

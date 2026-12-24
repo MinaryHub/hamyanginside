@@ -14,6 +14,7 @@ export type ModeId =
   | "food"
   | "agri"
   | "tour"
+  | "vision"
   | "life"
   | "waste"
   | "dong"
@@ -29,6 +30,7 @@ export type CardId =
   | "ruralHealth"
   | "ruralEssentials"
   | "tourism"
+  | "futureVision"
   | "compare"
   | "weather"
   | "air"
@@ -144,6 +146,16 @@ export const MODES: ModeDef[] = [
     list: false,
     layers: { ...NO_LAYERS, places: true },
     cards: ["tourism"],
+  },
+  {
+    id: "vision",
+    label: "미래·비전",
+    icon: "🚀",
+    tint: "#ccfbf1",
+    hint: "3대 고속도로·달빛철도·스마트물류·대관림 생태축·오르GO 15산",
+    categories: [],
+    layers: NO_LAYERS,
+    cards: ["futureVision"],
   },
   {
     id: "life",

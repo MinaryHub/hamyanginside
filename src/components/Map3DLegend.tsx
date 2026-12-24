@@ -60,6 +60,19 @@ export default function Map3DLegend({
     });
   }
 
+  if (layers.futureVision) {
+    sections.push({
+      key: "futureVision",
+      title: "지역색 · 미래비전",
+      items: [
+        { color: "#0ea5e9", label: "함양~울산 등 3대 고속도로", shape: "bar" },
+        { color: "#14b8a6", label: "달빛철도·미래 함양역(구상)", shape: "bar" },
+        { color: "#f59e0b", label: "스마트물류·e-모빌리티", shape: "dot" },
+        { color: "#10b981", label: "대관림(상림~하림) 생태축", shape: "bar" },
+      ],
+    });
+  }
+
   if (layers.transit) {
     sections.push({
       key: "transit",

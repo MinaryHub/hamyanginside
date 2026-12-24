@@ -91,6 +91,7 @@ import {
 } from "@/lib/sunShadows";
 import {
   applySeasonToMood,
+  buildOreuGoPeaksGeoJSON,
   buildScenicForestShadowsGeoJSON,
   buildScenicForestTrees,
   buildScenicPeaksGeoJSON,
@@ -98,6 +99,11 @@ import {
   type HamyangSeason,
   type ResolvedSeason,
 } from "@/lib/scenery";
+import {
+  buildDalbitTrain3D,
+  buildFutureCorridorsGeoJSON,
+  buildFutureHubs3DGeoJSON,
+} from "@/lib/futureVision";
 import {
   buildCheonwangbongSightlinesGeoJSON,
   buildDaebongMonorailCars3D,
@@ -594,6 +600,9 @@ const LAYER_ALIAS: Record<string, string> = {
   "sansam-zones-labels": "sansam-zones-pts",
   "sansam-monorail-labels": "sansam-monorail-3d",
   "heritage-3d-labels": "heritage-3d-markers",
+  "future-hubs-labels": "future-hubs-pts",
+  "future-dalbit-train-label": "future-dalbit-train-3d",
+  "hamyang-scenic-peaks-label": "oreugo-peaks-pts",
 };
 
 /**
@@ -1487,6 +1496,47 @@ export default function Map3D(props: Map3DProps) {
             type: "geojson",
             data: buildHeritage3DLabelsGeoJSON(),
           });
+          const initFutureCorridors = buildFutureCorridorsGeoJSON();
+          const initFutureHubs = buildFutureHubs3DGeoJSON(
+            initMood,
+            latestRef.current.activeLayers.terrain && initSpec.terrain ? 4.2 : 0,
+          );
+          map.addSource("future-expressways-src", {
+            type: "geojson",
+            data: initFutureCorridors.expressways,
+          });
+          map.addSource("future-railways-src", {
+            type: "geojson",
+            data: initFutureCorridors.railways,
+          });
+          map.addSource("future-ecobelts-src", {
+            type: "geojson",
+            data: initFutureCorridors.ecoBelts,
+          });
+          map.addSource("future-zones-src", {
+            type: "geojson",
+            data: initFutureHubs.zones,
+          });
+          map.addSource("future-buildings-3d-src", {
+            type: "geojson",
+            data: initFutureHubs.extrusions,
+          });
+          map.addSource("future-hubs-pts-src", {
+            type: "geojson",
+            data: initFutureHubs.points,
+          });
+          map.addSource("future-dalbit-train-src", {
+            type: "geojson",
+            data: emptyFC(),
+          });
+          map.addSource("future-dalbit-train-label-src", {
+            type: "geojson",
+            data: emptyFC(),
+          });
+          map.addSource("oreugo-peaks-pts-src", {
+            type: "geojson",
+            data: buildOreuGoPeaksGeoJSON(),
+          });
           map.addSource("hamyang-mask-src", { type: "geojson", data: buildMaskGeoJSON() });
           map.addSource("hamyang-border-src", { type: "geojson", data: buildCityBorderGeoJSON() });
           map.addSource("dong-polys-src", { type: "geojson", data: emptyFC() });
@@ -2109,6 +2159,189 @@ export default function Map3D(props: Map3DProps) {
             beforeBuildings,
           );
 
+          // ── 함양 지역색 · 미래비전 (3대 고속도로 · 달빛철도 · 십자형 철도 · 대관림 생태축 · 전략 거점) ──
+          const initFutureVis = latestRef.current.activeLayers.futureVision ? "visible" : "none";
+          const initOreugoVis =
+            latestRef.current.activeLayers.jirisanSansam ||
+            latestRef.current.activeLayers.futureVision
+              ? "visible"
+              : "none";
+
+          map.addLayer(
+            {
+              id: "future-zones-fill",
+              type: "fill",
+              source: "future-zones-src",
+              minzoom: 9.2,
+              layout: { visibility: initFutureVis },
+              paint: {
+                "fill-color": ["get", "color"],
+                "fill-opacity": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  9.2,
+                  0.14,
+                  13.5,
+                  0.11,
+                  16.0,
+                  0.07,
+                ],
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "future-zones-line",
+              type: "line",
+              source: "future-zones-src",
+              minzoom: 9.2,
+              layout: { visibility: initFutureVis, "line-join": "round" },
+              paint: {
+                "line-color": ["get", "color"],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.2, 1.4, 14.5, 2.2],
+                "line-dasharray": [3, 2],
+                "line-opacity": 0.72,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "future-ecobelts-glow",
+              type: "line",
+              source: "future-ecobelts-src",
+              minzoom: 9.5,
+              layout: { visibility: initFutureVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "beltKind"], "daegwanrim"],
+                  "#10b981",
+                  "#d97706",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.5, 6.5, 14.0, 12],
+                "line-blur": 4,
+                "line-opacity": initMood === "twin" || initMood === "night" ? 0.5 : 0.28,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "future-ecobelts-line",
+              type: "line",
+              source: "future-ecobelts-src",
+              minzoom: 9.5,
+              layout: { visibility: initFutureVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "beltKind"], "daegwanrim"],
+                  "#10b981",
+                  "#b45309",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.5, 2.2, 14.0, 3.6],
+                "line-dasharray": [4, 2.5],
+                "line-opacity": 0.88,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "future-expressways-glow",
+              type: "line",
+              source: "future-expressways-src",
+              minzoom: 9.0,
+              layout: { visibility: initFutureVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "match",
+                  ["get", "corridorKind"],
+                  "exp-ulsan",
+                  "#0ea5e9",
+                  "exp-gwangju-daegu",
+                  "#14b8a6",
+                  "#f59e0b",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.0, 3.4, 13.5, 6.5],
+                "line-blur": 1.6,
+                "line-opacity": initMood === "twin" || initMood === "night" ? 0.72 : 0.42,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "future-railways-glow",
+              type: "line",
+              source: "future-railways-src",
+              minzoom: 9.0,
+              layout: { visibility: initFutureVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "railKind"], "dalbit-main"],
+                  "#14b8a6",
+                  "#f59e0b",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.0, 7.0, 14.5, 13],
+                "line-blur": 4.2,
+                "line-opacity": initMood === "twin" || initMood === "night" ? 0.62 : 0.34,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "future-railways-line",
+              type: "line",
+              source: "future-railways-src",
+              minzoom: 9.0,
+              layout: { visibility: initFutureVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "railKind"], "dalbit-main"],
+                  "#0f766e",
+                  "#d97706",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.0, 2.6, 14.5, 4.4],
+                "line-dasharray": [
+                  "case",
+                  ["==", ["get", "railKind"], "dalbit-main"],
+                  ["literal", [6, 2]],
+                  ["literal", [2.5, 2.5]],
+                ],
+                "line-opacity": 0.94,
+              },
+            },
+            beforeBuildings,
+          );
+          map.addLayer(
+            {
+              id: "future-railways-flow",
+              type: "line",
+              source: "future-railways-src",
+              minzoom: 9.0,
+              layout: { visibility: initFutureVis, "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": [
+                  "case",
+                  ["==", ["get", "railKind"], "dalbit-main"],
+                  "#5eead4",
+                  "#fde68a",
+                ],
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9.0, 2.0, 14.5, 3.2],
+                "line-dasharray": FLOW_DASH_FRAMES[0],
+                "line-opacity": initMood === "twin" || initMood === "night" ? 0.95 : 0.72,
+              },
+            },
+            beforeBuildings,
+          );
+
           // 3D 상징 랜드마크 & 실시간 대봉산 산삼모노레일 열차 (지형·건물 위)
           map.addLayer({
             id: "sansam-landmarks-3d",
@@ -2334,6 +2567,106 @@ export default function Map3D(props: Map3DProps) {
               "text-color": "#ffffff",
               "text-halo-color": "#b91c1c",
               "text-halo-width": 2.2,
+            },
+          });
+
+          // 미래 전략 거점 3D (달빛철도 함양역 · 신관리 스마트물류) & 주행 열차 & 거점·오르GO 마커
+          map.addLayer({
+            id: "future-buildings-3d",
+            type: "fill-extrusion",
+            source: "future-buildings-3d-src",
+            minzoom: 12.0,
+            layout: { visibility: initFutureVis },
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": ["get", "base"],
+              "fill-extrusion-height": ["get", "height"],
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.94,
+            },
+          });
+          map.addLayer({
+            id: "future-dalbit-train-3d",
+            type: "fill-extrusion",
+            source: "future-dalbit-train-src",
+            minzoom: 11.5,
+            layout: { visibility: initFutureVis },
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": ["get", "base"],
+              "fill-extrusion-height": ["get", "height"],
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.98,
+            },
+          });
+          map.addLayer({
+            id: "future-dalbit-train-label",
+            type: "symbol",
+            source: "future-dalbit-train-label-src",
+            minzoom: 12.6,
+            layout: {
+              visibility: initFutureVis,
+              "text-field": ["get", "label"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": 10.5,
+              "text-offset": [0, -1.5],
+              "text-anchor": "bottom",
+              "text-allow-overlap": false,
+              "text-padding": 3,
+            },
+            paint: {
+              "text-color": "#ffffff",
+              "text-halo-color": "#0f766e",
+              "text-halo-width": 2.2,
+            },
+          });
+          map.addLayer({
+            id: "future-hubs-pts",
+            type: "circle",
+            source: "future-hubs-pts-src",
+            minzoom: 9.2,
+            layout: { visibility: initFutureVis },
+            paint: {
+              "circle-color": ["get", "color"],
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 9.2, 5.2, 14.5, 7.6],
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2.0,
+            },
+          });
+          map.addLayer({
+            id: "future-hubs-labels",
+            type: "symbol",
+            source: "future-hubs-pts-src",
+            minzoom: 10.2,
+            layout: {
+              visibility: initFutureVis,
+              "text-field": ["get", "shortLabel"],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 10.2, 10.5, 14.0, 11.8],
+              "text-offset": [0, 1.15],
+              "text-anchor": "top",
+              "text-line-height": 1.15,
+              "text-allow-overlap": false,
+              "text-padding": 4,
+            },
+            paint: {
+              "text-color": initMood === "night" || initMood === "twin" ? "#5eead4" : "#0f4c45",
+              "text-halo-color": initLabelHalo,
+              "text-halo-width": 2.2,
+            },
+          });
+          map.addLayer({
+            id: "oreugo-peaks-pts",
+            type: "circle",
+            source: "oreugo-peaks-pts-src",
+            minzoom: 9.5,
+            maxzoom: 14.6,
+            layout: { visibility: initOreugoVis },
+            paint: {
+              "circle-color": "#d97706",
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 9.5, 3.8, 13.5, 5.8],
+              "circle-stroke-color": "#fef3c7",
+              "circle-stroke-width": 1.8,
             },
           });
 
@@ -3348,8 +3681,15 @@ export default function Map3D(props: Map3DProps) {
             "currency-clusters",
             "sansam-monorail-3d",
             "sansam-landmarks-3d",
+            "future-dalbit-train-3d",
+            "future-dalbit-train-label",
+            "future-buildings-3d",
+            "future-hubs-pts",
+            "future-hubs-labels",
             "heritage-3d-markers",
             "heritage-3d-labels",
+            "oreugo-peaks-pts",
+            "hamyang-scenic-peaks-label",
             "sansam-zones-pts",
             "factories-points",
             "factories-clusters",
@@ -3546,6 +3886,43 @@ export default function Map3D(props: Map3DProps) {
                 title: String(propsObj.name ?? "함양 8경 · 선비문화 유산"),
                 subtitle: propsObj.subtitle ? String(propsObj.subtitle) : "정밀 3D 건축·경관 모델 · 클릭해 상세 보기",
                 accent: "#9a3412",
+              });
+            } else if (lid === "future-dalbit-train-3d") {
+              setHoverTip({
+                x,
+                y,
+                title: String(propsObj.name ?? "달빛철도 미래 고속열차"),
+                subtitle: "광주~함양~대구 특별법 확정 노선 구상 연출 · 클릭해 상세 보기",
+                accent: "#0f766e",
+              });
+            } else if (lid === "future-buildings-3d") {
+              setHoverTip({
+                x,
+                y,
+                title: String(propsObj.name ?? "함양 미래 전략 거점 (구상)"),
+                subtitle: `${propsObj.stageLabel ? `[${String(propsObj.stageLabel)}] ` : ""}3D 개념 구상 모델 · 클릭해 상세 보기`,
+                accent: "#0284c7",
+              });
+            } else if (lid === "future-hubs-pts") {
+              setHoverTip({
+                x,
+                y,
+                title: String(propsObj.name ?? "함양 미래 전략 거점"),
+                subtitle: `${propsObj.stageLabel ? `[${String(propsObj.stageLabel)}] ` : ""}${propsObj.period ? `${String(propsObj.period)} · ` : ""}${String(propsObj.dong ?? "")}`,
+                accent: typeof propsObj.color === "string" ? propsObj.color : "#0f766e",
+              });
+            } else if (lid === "oreugo-peaks-pts") {
+              const eleM = Number(propsObj.eleM ?? 0);
+              const rank = Number(propsObj.rank ?? 0);
+              setHoverTip({
+                x,
+                y,
+                title: `${String(propsObj.name ?? "오르GO 함양 명산")}${eleM > 0 ? ` (${eleM.toLocaleString("ko-KR")}m)` : ""}`,
+                subtitle:
+                  rank > 0
+                    ? `오르GO 함양 ${rank}봉 · ${String(propsObj.dong ?? "")}`
+                    : String(propsObj.desc ?? "함양 대표 명산·계곡"),
+                accent: "#d97706",
               });
             } else if (lid === "sansam-zones-pts") {
               const farms = Number(propsObj.farms ?? 0);
@@ -3802,7 +4179,11 @@ export default function Map3D(props: Map3DProps) {
               lid === "sansam-monorail-3d" ||
               lid === "sansam-landmarks-3d" ||
               lid === "heritage-3d-markers" ||
-              lid === "sansam-zones-pts"
+              lid === "sansam-zones-pts" ||
+              lid === "future-dalbit-train-3d" ||
+              lid === "future-buildings-3d" ||
+              lid === "future-hubs-pts" ||
+              lid === "oreugo-peaks-pts"
             ) {
               const lat = Number(propsObj.lat ?? e.lngLat.lat);
               const lng = Number(propsObj.lng ?? e.lngLat.lng);
@@ -4582,6 +4963,54 @@ export default function Map3D(props: Map3DProps) {
       sunAltitudeDeg: celestial.activeAltitudeDeg,
       terrainEnabled: terrainOn,
     });
+
+    // 3-5) 함양 지역색 · 미래비전 (3대 고속도로 · 달빛철도 · 스마트물류 · 대관림 생태축 · 오르GO 15산) 동기화
+    const futureVis = p.activeLayers.futureVision ? "visible" : "none";
+    const futureLayerIds = [
+      "future-zones-fill",
+      "future-zones-line",
+      "future-ecobelts-glow",
+      "future-ecobelts-line",
+      "future-expressways-glow",
+      "future-railways-glow",
+      "future-railways-line",
+      "future-railways-flow",
+      "future-buildings-3d",
+      "future-dalbit-train-3d",
+      "future-dalbit-train-label",
+      "future-hubs-pts",
+      "future-hubs-labels",
+    ];
+    for (const lid of futureLayerIds) {
+      if (map.getLayer(lid)) map.setLayoutProperty(lid, "visibility", futureVis);
+    }
+    const oreugoVis =
+      p.activeLayers.jirisanSansam || p.activeLayers.futureVision ? "visible" : "none";
+    if (map.getLayer("oreugo-peaks-pts")) {
+      map.setLayoutProperty("oreugo-peaks-pts", "visibility", oreugoVis);
+    }
+    if (p.activeLayers.futureVision) {
+      const fHubs = buildFutureHubs3DGeoJSON(moodSpec.id, terrainLiftM);
+      const fBldSrc = map.getSource("future-buildings-3d-src") as GeoJSONSource | undefined;
+      if (fBldSrc) fBldSrc.setData(fHubs.extrusions);
+      const isDarkFuture = moodSpec.id === "twin" || moodSpec.id === "night";
+      if (map.getLayer("future-ecobelts-glow")) {
+        map.setPaintProperty("future-ecobelts-glow", "line-opacity", isDarkFuture ? 0.5 : 0.28);
+      }
+      if (map.getLayer("future-expressways-glow")) {
+        map.setPaintProperty("future-expressways-glow", "line-opacity", isDarkFuture ? 0.72 : 0.42);
+      }
+      if (map.getLayer("future-railways-glow")) {
+        map.setPaintProperty("future-railways-glow", "line-opacity", isDarkFuture ? 0.62 : 0.34);
+      }
+      if (map.getLayer("future-railways-flow")) {
+        map.setPaintProperty("future-railways-flow", "line-opacity", isDarkFuture ? 0.95 : 0.72);
+      }
+      if (map.getLayer("future-hubs-labels")) {
+        map.setPaintProperty("future-hubs-labels", "text-color", isDarkFuture ? "#5eead4" : "#0f4c45");
+        map.setPaintProperty("future-hubs-labels", "text-halo-color", moodSpec.base.labelHalo);
+      }
+    }
 
     // 4) 산악 3D 지형(Terrain) & 음영(Hillshade)
     // 지리산·덕유산·백운산 능선을 입체적으로 조각하되 건물 여유고(+4.2m)와 균형을 맞추는 1.15 배율
@@ -5534,6 +5963,23 @@ export default function Map3D(props: Map3DProps) {
         if (monoLabelsSrc) monoLabelsSrc.setData(emptyFC());
       }
 
+      // ── 달빛철도 미래 고속열차 3D 왕복 애니메이션 ──
+      const dalbitVisible = Boolean(cur.activeLayers.futureVision && monorailZoom >= 11.5);
+      const dalbitCarsSrc = m.getSource("future-dalbit-train-src") as GeoJSONSource | undefined;
+      const dalbitLabelsSrc = m.getSource("future-dalbit-train-label-src") as GeoJSONSource | undefined;
+      if (dalbitVisible) {
+        const dalbitZoomScale = Math.max(1.0, Math.min(2.6, Math.pow(2, 15.0 - monorailZoom) * 0.95));
+        const dalbitBaseLift =
+          cur.activeLayers.terrain && resolveQuality(cur.quality).terrain ? 4.2 * 0.5 : 0;
+        const dalbit = buildDalbitTrain3D(frameWallMs, dalbitZoomScale, dalbitBaseLift);
+        if (dalbitCarsSrc) dalbitCarsSrc.setData(dalbit.extrusions);
+        if (dalbitLabelsSrc) dalbitLabelsSrc.setData(dalbit.labels);
+        anyBusMoving = true;
+      } else {
+        if (dalbitCarsSrc) dalbitCarsSrc.setData(emptyFC());
+        if (dalbitLabelsSrc) dalbitLabelsSrc.setData(emptyFC());
+      }
+
       // ── 함양군 관내 상공 실시간 항공기 60fps 항적 보간 + 고도 그림자 시차 렌더 ──
       const trailFeatures: GeoJSON.Feature[] = [];
       const airShadowFeatures: GeoJSON.Feature[] = [];
@@ -5644,7 +6090,11 @@ export default function Map3D(props: Map3DProps) {
         const mNow = mapRef.current;
         const flightsActive = Boolean(cur.activeLayers.flights && (cur.aircraft?.length ?? 0) > 0);
         const monorailActive = Boolean(cur.activeLayers.jirisanSansam && mNow && mNow.getZoom() >= 12.0);
-        if ((!cur.activeLayers.transit && !flightsActive && !monorailActive) || !readyRef.current) {
+        const dalbitActive = Boolean(cur.activeLayers.futureVision && mNow && mNow.getZoom() >= 11.5);
+        if (
+          (!cur.activeLayers.transit && !flightsActive && !monorailActive && !dalbitActive) ||
+          !readyRef.current
+        ) {
           busRafRef.current = null;
           return;
         }
@@ -5656,7 +6106,9 @@ export default function Map3D(props: Map3DProps) {
         lastVehicleDrawRef.current = t;
         const stillMoving = renderVehiclesFrame(t);
         busRafRef.current =
-          stillMoving || flightsActive || monorailActive ? requestAnimationFrame(tick) : null;
+          stillMoving || flightsActive || monorailActive || dalbitActive
+            ? requestAnimationFrame(tick)
+            : null;
       };
       busRafRef.current = requestAnimationFrame(tick);
     };
@@ -5675,10 +6127,11 @@ export default function Map3D(props: Map3DProps) {
 
     const hasLiveFlights = Boolean(p.activeLayers.flights && (p.aircraft?.length ?? 0) > 0);
     const hasMonorail = Boolean(p.activeLayers.jirisanSansam && (mapRef.current?.getZoom() ?? 0) >= 12.0);
+    const hasDalbitTrain = Boolean(p.activeLayers.futureVision && (mapRef.current?.getZoom() ?? 0) >= 11.5);
 
     if (
-      (!p.activeLayers.transit && !hasLiveFlights && !hasMonorail) ||
-      (!initiallyMoving && !hasLiveFlights && !hasMonorail)
+      (!p.activeLayers.transit && !hasLiveFlights && !hasMonorail && !hasDalbitTrain) ||
+      (!initiallyMoving && !hasLiveFlights && !hasMonorail && !hasDalbitTrain)
     ) {
       if (busRafRef.current != null) {
         cancelAnimationFrame(busRafRef.current);
@@ -5687,7 +6140,7 @@ export default function Map3D(props: Map3DProps) {
       return;
     }
 
-    // 이동 중인 3D 버스 · 대봉산 모노레일 · 함양 상공 항공기가 있으면 GPU 애니메이션 루프 가동
+    // 이동 중인 3D 버스 · 대봉산 모노레일 · 달빛철도 열차 · 함양 상공 항공기가 있으면 GPU 애니메이션 루프 가동
     ensureLoop();
   };
 
@@ -5707,6 +6160,7 @@ export default function Map3D(props: Map3DProps) {
     activeLayers.buildings,
     activeLayers.terrain,
     activeLayers.jirisanSansam,
+    activeLayers.futureVision,
     airGrade,
     weatherPrecip,
     dimOutside,
@@ -5721,10 +6175,18 @@ export default function Map3D(props: Map3DProps) {
     return () => window.clearInterval(timer);
   }, [mapReady]);
 
-  // 디지털 트윈: 간선도로와 (켜져 있으면) 소통선 위로 빛줄기를 흘린다. 트윈일 때만 돈다
+  // 디지털 트윈 & 미래 철도망: 빛줄기 대시 애니메이션
   useEffect(() => {
-    if (!mapReady || lightingMood !== "twin") return;
-    const layers = activeLayers.traffic ? ["twin-road-flow", "traffic-flow"] : ["twin-road-flow"];
+    const isTwin = lightingMood === "twin";
+    if (!mapReady || (!isTwin && !activeLayers.futureVision)) return;
+    const layers: string[] = [];
+    if (isTwin) {
+      layers.push("twin-road-flow");
+      if (activeLayers.traffic) layers.push("traffic-flow");
+    }
+    if (activeLayers.futureVision) {
+      layers.push("future-railways-flow");
+    }
     let frame = 0;
     const timer = window.setInterval(() => {
       const map = mapRef.current;
@@ -5735,7 +6197,7 @@ export default function Map3D(props: Map3DProps) {
       }
     }, FLOW_FRAME_MS);
     return () => window.clearInterval(timer);
-  }, [mapReady, lightingMood, activeLayers.traffic]);
+  }, [mapReady, lightingMood, activeLayers.traffic, activeLayers.futureVision]);
 
   // 공공데이터 소스 갱신 반영
   useEffect(() => {
@@ -5769,7 +6231,7 @@ export default function Map3D(props: Map3DProps) {
     pickedBuilding,
   ]);
 
-  // 실시간 3D 버스 · 대봉산 산삼모노레일 · 함양 상공 항공기 위치·경로 갱신 반영
+  // 실시간 3D 버스 · 대봉산 산삼모노레일 · 달빛철도 · 함양 상공 항공기 위치·경로 갱신 반영
   useEffect(() => {
     if (!mapReady) return;
     syncTransit3D();
@@ -5781,6 +6243,7 @@ export default function Map3D(props: Map3DProps) {
     activeLayers.transit,
     activeLayers.flights,
     activeLayers.jirisanSansam,
+    activeLayers.futureVision,
     activeLayers.terrain,
   ]);
 

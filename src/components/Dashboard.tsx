@@ -118,12 +118,13 @@ import RuralTransitPanel from "@/components/panels/RuralTransitPanel";
 import RuralHealthPanel from "@/components/panels/RuralHealthPanel";
 import RuralEssentialsPanel from "@/components/panels/RuralEssentialsPanel";
 import TourismPanel from "@/components/panels/TourismPanel";
+import FutureVisionPanel from "@/components/panels/FutureVisionPanel";
 import { AGRI_KIND_LABEL, type AgriFacility } from "@/lib/agriculture";
 import { HAMYANG_TERMINAL } from "@/lib/mountainSafety";
 import { CHILSEON_RESERVATION_GUIDE, type TourismTrail, type TrailWaypoint } from "@/lib/tourism";
 import { resolveHeritageSpotParam } from "@/lib/seoCatalog";
 import type { AltitudeEcologyBand } from "@/lib/jirisanSansam";
-import type { HamyangSeason } from "@/lib/scenery";
+import type { HamyangSeason, OreuGoPeak } from "@/lib/scenery";
 import { getCorridorRoutePath } from "@/lib/hamyangBusCorridors";
 import BuildBadge from "@/components/BuildBadge";
 import {
@@ -318,6 +319,7 @@ const INFO_BUTTONS: { id: ModeId; label: string; title: string }[] = [
   { id: "life", label: "생활소식", title: "군정·행사 공지 · 무인발급기·주유소·작은학교 · 쓰레기" },
   { id: "agri", label: "농업", title: "영농 기상 · 작물 통계 · 농기계임대 · APC · 5일장" },
   { id: "tour", label: "관광·길", title: "선비문화 · 화림동 정자길 · 지리산 둘레길 · 칠선계곡" },
+  { id: "vision", label: "미래·비전", title: "3대 고속도로 · 달빛철도 함양역 3D · 스마트물류 · 대관림 생태축" },
   { id: "dong", label: "함양 정보", title: "인구 · 11개 읍·면 현황 · 생활 인프라 · 산업" },
 ];
 
@@ -477,9 +479,24 @@ function DashboardInner({
       } else {
         setMode(id);
         setSheetOpen(true);
+        if (id === "vision" && mapEngine === "3d") {
+          setCameraPreset((p) => ({
+            preset: {
+              id: "vision-overview",
+              label: "함양 미래·비전 전체",
+              emoji: "🚀",
+              lat: 35.535,
+              lng: 127.742,
+              zoom: 11.7,
+              pitch: 54,
+              bearing: -18,
+            },
+            seq: (p?.seq ?? 0) + 1,
+          }));
+        }
       }
     },
-    [mode, sheetOpen],
+    [mode, sheetOpen, mapEngine],
   );
   /** 모바일 바텀시트 높이: 기본 'half' 로 지도와 목록을 함께 보고, 스와이프/탭으로 'full' 확장 */
   const [sheetSnap, setSheetSnap] = useState<"half" | "full">("half");
@@ -623,6 +640,7 @@ function DashboardInner({
       buildings: layers3d.buildings,
       terrain: layers3d.terrain,
       jirisanSansam: layers3d.jirisanSansam,
+      futureVision: layers3d.futureVision || mode === "vision",
       weatherFx: layers3d.weatherFx,
       flights: layers3d.flights,
       dong3d: dong3dOn,
@@ -1029,6 +1047,20 @@ function DashboardInner({
                 lat: 35.5205,
                 lng: 127.7252,
                 zoom: 11.2,
+                pitch: 54,
+                bearing: -18,
+              },
+              seq: (p?.seq ?? 0) + 1,
+            }));
+          } else if (next === "vision") {
+            setCameraPreset((p) => ({
+              preset: {
+                id: "vision-overview",
+                label: "함양 미래·비전 전체",
+                emoji: "🚀",
+                lat: 35.535,
+                lng: 127.742,
+                zoom: 11.7,
                 pitch: 54,
                 bearing: -18,
               },
@@ -2190,6 +2222,133 @@ function DashboardInner({
                 spanM: 450,
               })
             }
+            onFocusPeak={(peak: OreuGoPeak) => {
+              setLayers3d((cur) =>
+                cur.jirisanSansam && cur.futureVision
+                  ? cur
+                  : { ...cur, jirisanSansam: true, futureVision: true },
+              );
+              setPinned(null);
+              setSelectedPlaceId(null);
+              setMarker({
+                kind: "landmark",
+                landmark: {
+                  name: `${peak.name} (${peak.eleM.toLocaleString("ko-KR")}m)`,
+                  desc: `[오르GO 함양 ${peak.rank}봉] ${peak.dong} · ${peak.desc}`,
+                  lat: peak.lat,
+                  lng: peak.lng,
+                },
+              });
+              setCameraPreset((cur) => ({
+                preset: {
+                  id: peak.id,
+                  label: peak.name,
+                  emoji: "⛰️",
+                  lat: peak.lat,
+                  lng: peak.lng,
+                  zoom: 13.4,
+                  pitch: 58,
+                  bearing: -24,
+                },
+                seq: (cur?.seq ?? 0) + 1,
+              }));
+              revealMap();
+            }}
+          />
+        );
+      case "futureVision":
+        return (
+          <FutureVisionPanel
+            key={id}
+            isTwinMood={lightingMood === "twin"}
+            onOverview={() => {
+              setLayers3d((cur) =>
+                cur.futureVision && cur.jirisanSansam
+                  ? cur
+                  : { ...cur, futureVision: true, jirisanSansam: true },
+              );
+              setCameraPreset((cur) => ({
+                preset: {
+                  id: "vision-overview",
+                  label: "함양 미래·비전 전체",
+                  emoji: "🚀",
+                  lat: 35.535,
+                  lng: 127.742,
+                  zoom: 11.7,
+                  pitch: 54,
+                  bearing: -18,
+                },
+                seq: (cur?.seq ?? 0) + 1,
+              }));
+              revealMap();
+            }}
+            onToggleTwin={() => {
+              setLightingMood((cur) => (cur === "twin" ? "auto" : "twin"));
+            }}
+            onSelectHub={(hub) => {
+              setLayers3d((cur) =>
+                cur.buildings && cur.futureVision
+                  ? cur
+                  : { ...cur, buildings: true, futureVision: true },
+              );
+              setPinned(null);
+              setSelectedPlaceId(null);
+              setMarker({
+                kind: "landmark",
+                landmark: {
+                  name: hub.name,
+                  desc: `[${hub.period}] ${hub.dong} · ${hub.desc}`,
+                  lat: hub.lat,
+                  lng: hub.lng,
+                },
+              });
+              setCameraPreset((cur) => ({
+                preset: {
+                  id: hub.id,
+                  label: hub.shortLabel,
+                  emoji: "🚀",
+                  lat: hub.lat,
+                  lng: hub.lng,
+                  zoom: hub.camera.zoom,
+                  pitch: hub.camera.pitch,
+                  bearing: hub.camera.bearing,
+                },
+                seq: (cur?.seq ?? 0) + 1,
+              }));
+              revealMap();
+            }}
+            onSelectPeak={(peak: OreuGoPeak) => {
+              setLayers3d((cur) =>
+                cur.jirisanSansam && cur.futureVision
+                  ? cur
+                  : { ...cur, jirisanSansam: true, futureVision: true },
+              );
+              setPinned(null);
+              setSelectedPlaceId(null);
+              setMarker({
+                kind: "landmark",
+                landmark: {
+                  name: `${peak.name} (${peak.eleM.toLocaleString("ko-KR")}m)`,
+                  desc: `[오르GO 함양 ${peak.rank}봉] ${peak.dong} · ${peak.desc}`,
+                  lat: peak.lat,
+                  lng: peak.lng,
+                },
+              });
+              setCameraPreset((cur) => ({
+                preset: {
+                  id: peak.id,
+                  label: peak.name,
+                  emoji: "⛰️",
+                  lat: peak.lat,
+                  lng: peak.lng,
+                  zoom: 13.4,
+                  pitch: 58,
+                  bearing: -24,
+                },
+                seq: (cur?.seq ?? 0) + 1,
+              }));
+              revealMap();
+            }}
           />
         );
       case "population":
@@ -2480,10 +2639,10 @@ function DashboardInner({
             onPickPlace={pickSearched}
           />
 
-          {/* 데스크톱 상단 정보 버튼: 뉴스 · 생활소식 · 함양 정보 */}
+          {/* 데스크톱 상단 정보 버튼: 뉴스 · 생활소식 · 농업 · 관광·길 · 미래·비전 · 함양 정보 */}
           <nav
             aria-label="함양 정보 패널"
-            className="pointer-events-auto hidden shrink-0 items-center gap-1.5 sm:flex"
+            className="pointer-events-auto hidden shrink-0 items-center gap-1 2xl:gap-1.5 sm:flex"
           >
             {INFO_BUTTONS.map((btn) => {
               const active = sheetOpen && mode === btn.id;
@@ -2495,7 +2654,7 @@ function DashboardInner({
                   aria-pressed={active}
                   onClick={() => toggleInfoMode(btn.id)}
                   title={btn.title}
-                  className={`press flex h-11 items-center gap-1.5 rounded-[var(--radius-full)] px-3.5 text-[13px] font-extrabold transition sm:h-12 ${
+                  className={`press flex h-11 items-center gap-1 rounded-[var(--radius-full)] px-2.5 text-[12px] font-extrabold transition sm:h-12 xl:px-3 2xl:gap-1.5 2xl:px-3.5 2xl:text-[13px] ${
                     active
                       ? "brand-fill border"
                       : "glass text-[var(--text)] hover:border-[var(--brand)]/45 hover:bg-[var(--surface)]"

@@ -17,32 +17,32 @@
 
   /* 정밀 UI 기준 딥 슬레이트 잉크 */
   --ink: #0f172a;
-  --frame: rgba(14, 116, 144, 0.2);
+  --frame: rgba(15, 118, 110, 0.22);
 
-  --bg: #edf3f9;
+  --bg: #eef4f1;
   --surface: #ffffff;
-  --surface-2: #edf4fb;
-  --surface-3: #dce9f6;
+  --surface-2: #eaf2ee;
+  --surface-3: #d9e8e1;
 
   /* 지도 위 글래스 패널 */
-  --glass: #f8fbff;
+  --glass: #f8fcfa;
 
   --text: #0f172a;
   --text-muted: #475569;
   --text-faint: #64748b;
 
-  --border: #d5e2ef;
-  --border-strong: #94aec9;
+  --border: #cfe0d8;
+  --border-strong: #86afa0;
 
-  /* 강조: 레이크 시안 · 스마트 로컬 코발트 */
-  --brand: #0284c7;
-  --brand-2: #06b6d4;
-  --brand-soft: #e0f2fe;
+  /* 강조: 천년숲 상림 비취록 · 지리산 산양삼 호박금 */
+  --brand: #0f766e;
+  --brand-2: #d97706;
+  --brand-soft: #ccfbf1;
   --on-brand: #ffffff;
 
-  /* 차트 — 계열 1·2 는 검증된 기본 팔레트(파랑·주황), 격자·축은 표면에서 한 단계 */
-  --viz-1: #257de0;
-  --viz-2: #f47230;
+  /* 차트 — 계열 1·2: 상림 비취·산양삼 호박금 */
+  --viz-1: #0f766e;
+  --viz-2: #d97706;
   --viz-grid: #e3ebf3;
   --viz-axis: #b8c6d6;
 
@@ -84,29 +84,29 @@
     color-scheme: dark;
 
     --ink: #040a15;
-    --frame: rgba(56, 189, 248, 0.24);
+    --frame: rgba(45, 212, 191, 0.25);
 
-    --bg: #070e1c;
-    --surface: #0e182c;
-    --surface-2: #15233d;
-    --surface-3: #1d3052;
+    --bg: #071214;
+    --surface: #0d1c20;
+    --surface-2: #13282e;
+    --surface-3: #1b373f;
 
-    --glass: #0e1a30;
+    --glass: #0d1d22;
 
     --text: #f1f5f9;
     --text-muted: #94a3b8;
     --text-faint: #64748b;
 
-    --border: #1e3254;
-    --border-strong: #38bdf8;
+    --border: #1e3b42;
+    --border-strong: #2dd4bf;
 
-    --brand: #38bdf8;
-    --brand-2: #22d3ee;
-    --brand-soft: #0c2c47;
-    --on-brand: #041626;
+    --brand: #2dd4bf;
+    --brand-2: #fbbf24;
+    --brand-soft: #0d3330;
+    --on-brand: #04201c;
 
-    --viz-1: #338ced;
-    --viz-2: #e76624;
+    --viz-1: #2dd4bf;
+    --viz-2: #fbbf24;
     --viz-grid: #1a2a47;
     --viz-axis: #33476b;
 
